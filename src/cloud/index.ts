@@ -15,7 +15,12 @@ export type { AwsDeps, SageMakerSigner } from "./aws/awsDeps.js";
 export { AWS_SDK_PACKAGES, AwsDependencyError, loadAwsDeps } from "./aws/awsDeps.js";
 export type { SageMakerClientOptions } from "./aws/client.js";
 export { SageMakerVoyageAIClient } from "./aws/client.js";
-export type { SageMakerConfig, SageMakerCredentialSource, SageMakerOptions } from "./aws/config.js";
+export type {
+    ResolvedSageMakerConfig,
+    SageMakerConfig,
+    SageMakerCredentialSource,
+    SageMakerOptions,
+} from "./aws/config.js";
 export { parseSageMakerOptions } from "./aws/config.js";
 export { mapSageMakerError } from "./aws/errors.js";
 export { PRODUCT_MAP } from "./aws/productMap.js";

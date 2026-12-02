@@ -33,8 +33,10 @@ describe("providerFromEnv", () => {
         });
     });
 
-    test("'aws' without a region fails with the SageMaker configuration error", () => {
-        expect(() => providerFromEnv({ VOYAGE_CLOUD_PROVIDER: "aws" })).toThrow(/requires a region/);
+    test("'aws' without a region leaves the region to the AWS profile", () => {
+        const provider = providerFromEnv({ VOYAGE_CLOUD_PROVIDER: "aws", AWS_PROFILE: "dev" });
+        expect(provider).toBeInstanceOf(SageMakerProvider);
+        expect((provider as SageMakerProvider).config.region).toBeUndefined();
     });
 
     test("reserved and unknown values are rejected", () => {
@@ -68,11 +70,9 @@ describe("client provider selection", () => {
         expect(other.config.region).toBe("us-west-2");
     });
 
-    test("a misconfigured environment fails at construction", () => {
-        vi.stubEnv("VOYAGE_CLOUD_PROVIDER", "aws");
-        vi.stubEnv("AWS_REGION", "");
-        vi.stubEnv("AWS_DEFAULT_REGION", "");
-        expect(() => new VoyageAIClient()).toThrow(/requires a region/);
+    test("an unknown provider fails at construction", () => {
+        vi.stubEnv("VOYAGE_CLOUD_PROVIDER", "sagemaker");
+        expect(() => new VoyageAIClient()).toThrow(/unknown provider/);
     });
 
     test("an explicit provider option wins over the environment", () => {

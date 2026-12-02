@@ -90,7 +90,6 @@ describe("SageMakerVoyageAIClient", () => {
         expect(() => new SageMakerVoyageAIClient({ region: "us-east-1", awsAccessKeyId: "only-the-id" })).toThrow(
             /must be provided together/,
         );
-        expect(() => new SageMakerVoyageAIClient({})).toThrow(/requires a region/);
     });
 
     test("is a VoyageAIClient, and its provider cannot be replaced", () => {

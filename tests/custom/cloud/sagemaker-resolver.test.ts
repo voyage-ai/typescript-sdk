@@ -4,7 +4,7 @@
  * propagation, and caching. Uses a fake discovery so there is no AWS dependency or network.
  */
 
-import type { SageMakerConfig } from "../../../src/cloud/aws/config";
+import type { ResolvedSageMakerConfig } from "../../../src/cloud/aws/config";
 import {
     FAILED_RESOLUTION_TTL_MS,
     normalizeName,
@@ -13,7 +13,7 @@ import {
 } from "../../../src/cloud/aws/resolver";
 import { ProviderResolutionError } from "../../../src/cloud/providers";
 
-function config(endpointMap: Record<string, string> = {}): SageMakerConfig {
+function config(endpointMap: Record<string, string> = {}): ResolvedSageMakerConfig {
     return { region: "us-east-1", endpointMap, credentials: { type: "default" } };
 }
 

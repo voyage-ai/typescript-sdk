@@ -24,8 +24,14 @@ describe("parseSageMakerOptions", () => {
         expect(config.region).toBe("ap-south-1");
     });
 
-    test("missing region throws", () => {
-        expect(() => parseSageMakerOptions({}, {})).toThrow(/requires a region/);
+    test("without a region in the options or the environment, the AWS profile decides later", () => {
+        expect(parseSageMakerOptions({}, {}).region).toBeUndefined();
+        expect(parseSageMakerOptions({ region: " " }, { AWS_REGION: "" }).region).toBeUndefined();
+    });
+
+    test("a blank AWS_REGION does not hide AWS_DEFAULT_REGION", () => {
+        const config = parseSageMakerOptions({}, { AWS_REGION: "", AWS_DEFAULT_REGION: "ap-south-1" });
+        expect(config.region).toBe("ap-south-1");
     });
 
     test("unknown key throws", () => {

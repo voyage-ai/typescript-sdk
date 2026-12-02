@@ -3,14 +3,21 @@
  *
  * Kept in lockstep with the Python SDK's `voyageai_cloud.aws` config: the options passed to
  * `sagemakerProvider` are parsed exactly once, when the provider is built, into a frozen
- * `SageMakerConfig`; `region` may fall back to the standard AWS environment. All validation
- * errors are raised there, never at first call. Credential *resolution* (finding the actual
- * keys) is deferred to the first SageMaker request.
+ * `SageMakerConfig`. Option validation errors are raised there, never at first call.
+ *
+ * The region comes from the `region` option, else `AWS_REGION` / `AWS_DEFAULT_REGION`. When none
+ * is set, it is left to the AWS SDK on the first SageMaker request, which reads the `region` of
+ * the AWS profile (`profileName`, else `AWS_PROFILE`, else `default`) from `~/.aws/config`; a
+ * region found nowhere fails that request. Credential *resolution* (finding the actual keys) is
+ * likewise deferred to the first SageMaker request.
  */
 
 /** Public options accepted by `sagemakerProvider`. */
 export interface SageMakerOptions {
-    /** AWS region of the endpoints. Falls back to `AWS_REGION` / `AWS_DEFAULT_REGION`. */
+    /**
+     * AWS region of the endpoints. Falls back to `AWS_REGION` / `AWS_DEFAULT_REGION`, then to the
+     * region of the AWS profile in `~/.aws/config`.
+     */
     region?: string;
     /**
      * Explicit `model name -> endpoint name` entries, consulted before discovery. Optional: the
@@ -42,10 +49,14 @@ export type SageMakerCredentialSource =
 
 /** Frozen, validated SageMaker configuration. */
 export interface SageMakerConfig {
-    readonly region: string;
+    /** `undefined` when neither the options nor the environment set one: the AWS profile decides. */
+    readonly region: string | undefined;
     readonly endpointMap: Readonly<Record<string, string>>;
     readonly credentials: SageMakerCredentialSource;
 }
+
+/** A {@link SageMakerConfig} whose region has been resolved, as the signer and discovery need it. */
+export type ResolvedSageMakerConfig = SageMakerConfig & { readonly region: string };
 
 const ALLOWED_KEYS: readonly string[] = [
     "region",
@@ -58,15 +69,16 @@ const ALLOWED_KEYS: readonly string[] = [
 
 type EnvLike = Record<string, string | undefined>;
 
-function resolveRegion(region: string | undefined, env: EnvLike): string {
-    const resolved = region ?? env.AWS_REGION ?? env.AWS_DEFAULT_REGION;
-    if (resolved == null || resolved.length === 0) {
-        throw new Error(
-            "SageMaker requires a region. Set `region` in the sagemakerProvider options, or the " +
-                "AWS_REGION / AWS_DEFAULT_REGION environment variable.",
-        );
-    }
-    return resolved;
+/** Error message for a region found neither in the options, the environment nor the AWS profile. */
+export const MISSING_REGION_MESSAGE: string =
+    "SageMaker requires a region. Set `region` in the SageMaker options, the AWS_REGION / " +
+    "AWS_DEFAULT_REGION environment variable, or `region` in the AWS profile (~/.aws/config).";
+
+/** The first non-blank of the `region` option, `AWS_REGION` and `AWS_DEFAULT_REGION`. */
+function configuredRegion(region: string | undefined, env: EnvLike): string | undefined {
+    return [region, env.AWS_REGION, env.AWS_DEFAULT_REGION].find(
+        (value): value is string => value != null && value.trim().length > 0,
+    );
 }
 
 function buildCredentialSource(options: SageMakerOptions): SageMakerCredentialSource {
@@ -105,8 +117,7 @@ function buildCredentialSource(options: SageMakerOptions): SageMakerCredentialSo
 
 /**
  * Parse the provider options (including the empty-object form) into a validated
- * {@link SageMakerConfig}. Unknown keys, missing region, and credential combinations all
- * raise here.
+ * {@link SageMakerConfig}. Unknown keys and invalid credential combinations raise here.
  */
 export function parseSageMakerOptions(
     options: SageMakerOptions,
@@ -119,7 +130,7 @@ export function parseSageMakerOptions(
         );
     }
 
-    const region = resolveRegion(options.region, env);
+    const region = configuredRegion(options.region, env);
     const credentials = buildCredentialSource(options);
     const endpointMap: Record<string, string> = { ...(options.endpointMap ?? {}) };
 

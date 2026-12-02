@@ -6,7 +6,8 @@
  * `resolve(model)` returning a `Transport`.
  *
  * Configuration is parsed and validated eagerly at construction (so a typo fails there, not
- * on the first call), while the AWS SDK and the credential/discovery machinery are built
+ * on the first call; only a region left to the AWS profile is checked on the first call), while
+ * the AWS SDK and the credential/discovery machinery are built
  * lazily on first `resolve` — importing this module, and constructing the provider, never
  * requires the AWS packages.
  *
@@ -18,7 +19,13 @@
 
 import type { AuthStrategy, Provider, Transport } from "../providers.js";
 import { type AwsDeps, loadAwsDeps, type SageMakerSigner } from "./awsDeps.js";
-import { parseSageMakerOptions, type SageMakerConfig, type SageMakerOptions } from "./config.js";
+import {
+    MISSING_REGION_MESSAGE,
+    parseSageMakerOptions,
+    type ResolvedSageMakerConfig,
+    type SageMakerConfig,
+    type SageMakerOptions,
+} from "./config.js";
 import { PRODUCT_MAP } from "./productMap.js";
 import { SageMakerEndpointResolver } from "./resolver.js";
 import { sageMakerResponseHandler } from "./responses.js";
@@ -46,6 +53,7 @@ export class SageMakerProvider implements Provider {
     private readonly depsLoader: () => Promise<AwsDeps>;
     private readonly productMap: Readonly<Record<string, string>>;
     private depsPromise: Promise<AwsDeps> | undefined;
+    private resolvedConfigPromise: Promise<ResolvedSageMakerConfig> | undefined;
     private signer: SageMakerSigner | undefined;
     private resolver: SageMakerEndpointResolver | undefined;
 
@@ -64,15 +72,16 @@ export class SageMakerProvider implements Provider {
      * decides what to do with (API fallback, or propagate).
      */
     public async resolve(model: string): Promise<Transport> {
-        const endpointName = await this.getResolver().then((resolver) => resolver.resolve(model));
+        const config = await this.resolvedConfig();
+        const endpointName = await this.getResolver(config).then((resolver) => resolver.resolve(model));
         return {
-            baseUrl: endpointBaseUrl(this.config.region, endpointName),
+            baseUrl: endpointBaseUrl(config.region, endpointName),
             path: "/invocations",
-            auth: this.authStrategy(),
+            auth: this.authStrategy(config),
             responseHandler: sageMakerResponseHandler({
                 model,
                 endpointName,
-                region: this.config.region,
+                region: config.region,
             }),
         };
     }
@@ -82,24 +91,56 @@ export class SageMakerProvider implements Provider {
         return this.depsPromise;
     }
 
-    private async getResolver(): Promise<SageMakerEndpointResolver> {
+    /**
+     * The config with its region resolved: the configured one, else the AWS profile's. A region
+     * found nowhere is a plain error, never a `ProviderResolutionError`, so it is not hidden by
+     * the API fallback; it is not remembered, so fixing the profile takes effect.
+     */
+    private resolvedConfig(): Promise<ResolvedSageMakerConfig> {
+        const region = this.config.region;
+        if (region !== undefined) {
+            return Promise.resolve({ ...this.config, region });
+        }
+        this.resolvedConfigPromise ??= this.profileRegion().then(
+            (profileRegion) => ({ ...this.config, region: profileRegion }),
+            (error: unknown) => {
+                this.resolvedConfigPromise = undefined;
+                throw error;
+            },
+        );
+        return this.resolvedConfigPromise;
+    }
+
+    private async profileRegion(): Promise<string> {
+        const deps = await this.deps();
+        let cause: unknown;
+        try {
+            const region = await deps.resolveRegion?.(this.config);
+            if (region != null && region.trim().length > 0) {
+                return region;
+            }
+        } catch (error) {
+            cause = error;
+        }
+        const error = new Error(MISSING_REGION_MESSAGE);
+        (error as { cause?: unknown }).cause = cause;
+        throw error;
+    }
+
+    private async getResolver(config: ResolvedSageMakerConfig): Promise<SageMakerEndpointResolver> {
         if (this.resolver === undefined) {
             const deps = await this.deps();
-            this.resolver = new SageMakerEndpointResolver(
-                this.config,
-                deps.createDiscovery(this.config),
-                this.productMap,
-            );
+            this.resolver = new SageMakerEndpointResolver(config, deps.createDiscovery(config), this.productMap);
         }
         return this.resolver;
     }
 
-    private authStrategy(): AuthStrategy {
+    private authStrategy(config: ResolvedSageMakerConfig): AuthStrategy {
         return {
             buildHeaders: async (method, url, body, headers) => {
                 if (this.signer === undefined) {
                     const deps = await this.deps();
-                    this.signer = deps.createSigner(this.config);
+                    this.signer = deps.createSigner(config);
                 }
                 return this.signer.sign({ method, url, headers, body: body ?? "" });
             },
@@ -108,8 +149,9 @@ export class SageMakerProvider implements Provider {
 }
 
 /**
- * Build the SageMaker provider. Validation of `options` (region, credential combinations,
- * unknown keys) happens here, so misconfiguration throws at construction.
+ * Build the SageMaker provider. Validation of `options` (credential combinations, unknown keys)
+ * happens here, so misconfiguration throws at construction. The region may come from the AWS
+ * profile, so a missing one is reported by the first request.
  *
  * @example
  *     import { VoyageAIClient, sagemakerProvider } from "voyageai";

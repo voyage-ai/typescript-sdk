@@ -8,7 +8,7 @@
 import { afterEach, vi } from "vitest";
 import type { AwsDeps } from "../../../src/cloud/aws/awsDeps";
 import { SageMakerProvider, sagemakerProvider } from "../../../src/cloud/aws/provider";
-import { ClientRequestError, VoyageAIClient } from "../../../src/extended/index";
+import { ClientRequestError, isProviderResolutionError, VoyageAIClient } from "../../../src/extended/index";
 
 const EMBED_BODY = {
     object: "list",
@@ -281,6 +281,80 @@ describe("SageMaker provider routing", () => {
         expect(error).toBeInstanceOf(ClientRequestError);
         expect(error).toMatchObject({ statusCode: 400 });
         expect(error.message).toContain("SageMaker invalid request: bad input (endpoint 'ep-a', region 'us-east-1')");
+    });
+});
+
+describe("SageMaker region from the AWS profile", () => {
+    function depsWithProfileRegion(resolveRegion: NonNullable<AwsDeps["resolveRegion"]>) {
+        const deps = depsResolving("ep-a", "voyage-3");
+        return {
+            createSigner: vi.fn(deps.createSigner),
+            createDiscovery: vi.fn(deps.createDiscovery),
+            resolveRegion,
+        };
+    }
+
+    test("is used when neither the options nor the environment set a region", async () => {
+        const resolveRegion = vi.fn(async () => "eu-central-1");
+        const deps = depsWithProfileRegion(resolveRegion);
+        const provider = sagemakerProvider(
+            { profileName: "private" },
+            { env: {}, depsLoader: async () => deps, productMap: PRODUCT_MAP },
+        );
+
+        const transport = await provider.resolve("voyage-3");
+        await provider.resolve("voyage-3");
+        await transport.auth.buildHeaders("POST", transport.baseUrl, "{}", {});
+
+        expect(transport.baseUrl).toBe("https://runtime.sagemaker.eu-central-1.amazonaws.com/endpoints/ep-a");
+        expect(resolveRegion).toHaveBeenCalledTimes(1);
+        expect(resolveRegion).toHaveBeenCalledWith(provider.config);
+        expect(provider.config.credentials).toEqual({ type: "profile", profileName: "private" });
+        expect(deps.createDiscovery).toHaveBeenCalledWith(expect.objectContaining({ region: "eu-central-1" }));
+        expect(deps.createSigner).toHaveBeenCalledWith(expect.objectContaining({ region: "eu-central-1" }));
+    });
+
+    test("is not consulted when a region is configured", async () => {
+        const resolveRegion = vi.fn(async () => "eu-central-1");
+        const provider = sagemakerProvider(
+            {},
+            {
+                env: { AWS_REGION: "us-west-2" },
+                depsLoader: async () => depsWithProfileRegion(resolveRegion),
+                productMap: PRODUCT_MAP,
+            },
+        );
+        expect((await provider.resolve("voyage-3")).baseUrl).toContain("runtime.sagemaker.us-west-2.");
+        expect(resolveRegion).not.toHaveBeenCalled();
+    });
+
+    test("found nowhere fails the request even with a Voyage API key, and is looked up again", async () => {
+        const resolveRegion = vi.fn(async (): Promise<string> => {
+            throw new Error("Region is missing");
+        });
+        const fetchMock = vi.fn(async () => jsonResponse(EMBED_BODY));
+        const client = new VoyageAIClient({
+            apiKey: "key",
+            fetch: fetchMock as unknown as typeof fetch,
+            provider: sagemakerProvider(
+                {},
+                { env: {}, depsLoader: async () => depsWithProfileRegion(resolveRegion), productMap: PRODUCT_MAP },
+            ),
+        });
+
+        const error = await client.embed({ model: "voyage-3", input: "hi" }).then(
+            () => undefined,
+            (e: unknown) => e as Error & { cause?: Error },
+        );
+        expect(error?.message).toMatch(/^SageMaker requires a region\./);
+        expect(error?.cause?.message).toBe("Region is missing");
+        expect(isProviderResolutionError(error)).toBe(false);
+        expect(fetchMock).not.toHaveBeenCalled();
+
+        resolveRegion.mockResolvedValueOnce("eu-central-1");
+        await client.embed({ model: "voyage-3", input: "hi" });
+        expect(String((fetchMock.mock.calls[0] as unknown[])[0])).toContain("runtime.sagemaker.eu-central-1.");
+        expect(resolveRegion).toHaveBeenCalledTimes(2);
     });
 });
 

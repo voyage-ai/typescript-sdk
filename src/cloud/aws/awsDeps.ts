@@ -10,7 +10,7 @@
  */
 
 import { ProviderResolutionError } from "../providers.js";
-import type { SageMakerConfig, SageMakerCredentialSource } from "./config.js";
+import type { ResolvedSageMakerConfig, SageMakerConfig, SageMakerCredentialSource } from "./config.js";
 import type { SageMakerDiscovery } from "./resolver.js";
 
 /** Signs a request with SigV4 and returns the complete header set to transmit. */
@@ -25,8 +25,14 @@ export interface SageMakerSigner {
 
 /** Factory bundle produced by {@link loadAwsDeps}; injectable for testing. */
 export interface AwsDeps {
-    createSigner(config: SageMakerConfig): SageMakerSigner;
-    createDiscovery(config: SageMakerConfig): SageMakerDiscovery;
+    createSigner(config: ResolvedSageMakerConfig): SageMakerSigner;
+    createDiscovery(config: ResolvedSageMakerConfig): SageMakerDiscovery;
+    /**
+     * The region the AWS SDK resolves for `config`'s profile (`profileName`, else `AWS_PROFILE`,
+     * else `default`) from `~/.aws/config`; rejects when it finds none. Used only when the options
+     * and the environment set no region.
+     */
+    resolveRegion?(config: SageMakerConfig): Promise<string>;
 }
 
 /** The AWS SDK packages the SageMaker provider loads (installed by the application). */
@@ -177,7 +183,7 @@ export async function loadAwsDeps(): Promise<AwsDeps> {
         DescribeModelPackageCommand,
     } = sagemakerMod;
 
-    const createSigner = (config: SageMakerConfig): SageMakerSigner => {
+    const createSigner = (config: ResolvedSageMakerConfig): SageMakerSigner => {
         const credentials = buildCredentialProvider(config.credentials, credentialProviders);
         const signer = new SignatureV4({
             service: "sagemaker",
@@ -206,7 +212,7 @@ export async function loadAwsDeps(): Promise<AwsDeps> {
         };
     };
 
-    const createDiscovery = (config: SageMakerConfig): SageMakerDiscovery => {
+    const createDiscovery = (config: ResolvedSageMakerConfig): SageMakerDiscovery => {
         const clientConfig: Record<string, unknown> = { region: config.region };
         if (config.credentials.type === "static") {
             clientConfig.credentials = {
@@ -321,5 +327,17 @@ export async function loadAwsDeps(): Promise<AwsDeps> {
         };
     };
 
-    return { createSigner, createDiscovery };
+    const resolveRegion = async (config: SageMakerConfig): Promise<string> => {
+        // The SDK's own region chain: AWS_REGION, then the profile's `region` in the shared config
+        // files. `profile` matters only for an explicit profileName; otherwise AWS_PROFILE applies.
+        const profile = config.credentials.type === "profile" ? config.credentials.profileName : undefined;
+        const client = new SageMakerClient(profile !== undefined ? { profile } : {});
+        try {
+            return await client.config.region();
+        } finally {
+            client.destroy();
+        }
+    };
+
+    return { createSigner, createDiscovery, resolveRegion };
 }

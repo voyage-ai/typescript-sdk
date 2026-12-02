@@ -22,7 +22,7 @@
  */
 
 import { isProviderResolutionError, ProviderResolutionError } from "../providers.js";
-import type { SageMakerConfig } from "./config.js";
+import type { ResolvedSageMakerConfig } from "./config.js";
 
 /**
  * How long a model that could not be resolved stays unresolved before discovery runs again, so an
@@ -52,14 +52,18 @@ export function normalizeName(value: string): string {
 }
 
 export class SageMakerEndpointResolver {
-    private readonly config: SageMakerConfig;
+    private readonly config: ResolvedSageMakerConfig;
     private readonly discovery: SageMakerDiscovery;
     private readonly productMap: Readonly<Record<string, string>>;
     private readonly cache: Map<string, string> = new Map();
     private readonly failures: Map<string, { error: ProviderResolutionError; expiresAt: number }> = new Map();
     private readonly inFlight: Map<string, Promise<string>> = new Map();
 
-    constructor(config: SageMakerConfig, discovery: SageMakerDiscovery, productMap: Readonly<Record<string, string>>) {
+    constructor(
+        config: ResolvedSageMakerConfig,
+        discovery: SageMakerDiscovery,
+        productMap: Readonly<Record<string, string>>,
+    ) {
         this.config = config;
         this.discovery = discovery;
         this.productMap = productMap;
