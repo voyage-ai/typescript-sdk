@@ -5,7 +5,12 @@
  */
 
 import type { SageMakerConfig } from "../../../src/cloud/aws/config";
-import { normalizeName, type SageMakerDiscovery, SageMakerEndpointResolver } from "../../../src/cloud/aws/resolver";
+import {
+    FAILED_RESOLUTION_TTL_MS,
+    normalizeName,
+    type SageMakerDiscovery,
+    SageMakerEndpointResolver,
+} from "../../../src/cloud/aws/resolver";
 import { ProviderResolutionError } from "../../../src/cloud/providers";
 
 function config(endpointMap: Record<string, string> = {}): SageMakerConfig {
@@ -164,6 +169,70 @@ describe("SageMakerEndpointResolver", () => {
         expect(await r.resolve("voyage-4-lite")).toBe("ep-a");
         expect(await r.resolve("voyage-4-lite")).toBe("ep-a");
         expect(discovery.listCalls).toBe(1);
+    });
+
+    describe("failed resolutions", () => {
+        beforeEach(() => {
+            vi.useFakeTimers();
+        });
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        test("are remembered for the TTL, so discovery does not run on every request", async () => {
+            const endpoints: FakeEndpoint[] = [{ name: "ep-rr", productId: "prod-rr25" }];
+            const discovery = new FakeDiscovery(endpoints);
+            const r = resolver(discovery);
+
+            await expect(r.resolve("voyage-4-lite")).rejects.toThrow(/No SageMaker endpoint found/);
+            vi.advanceTimersByTime(FAILED_RESOLUTION_TTL_MS - 1);
+            await expect(r.resolve("voyage-4-lite")).rejects.toThrow(/No SageMaker endpoint found/);
+            expect(discovery.listCalls).toBe(1);
+
+            // An endpoint deployed later is found once the TTL has passed.
+            endpoints.push({ name: "ep-lite", productId: "prod-lite" });
+            vi.advanceTimersByTime(1);
+            expect(await r.resolve("voyage-4-lite")).toBe("ep-lite");
+            expect(discovery.listCalls).toBe(2);
+        });
+
+        test("are remembered per model", async () => {
+            const discovery = new FakeDiscovery([{ name: "ep-rr", productId: "prod-rr25" }]);
+            const r = resolver(discovery);
+            await expect(r.resolve("voyage-4-lite")).rejects.toThrow(ProviderResolutionError);
+            expect(await r.resolve("rerank-2.5")).toBe("ep-rr");
+            expect(discovery.listCalls).toBe(2);
+        });
+
+        test("include missing discovery permissions", async () => {
+            const discovery = new FakeDiscovery([]);
+            discovery.listInServiceEndpointNames = async (): Promise<string[]> => {
+                discovery.listCalls += 1;
+                throw new ProviderResolutionError("denied ListEndpoints", "authentication");
+            };
+            const r = resolver(discovery);
+            await expect(r.resolve("voyage-4-lite")).rejects.toThrow("denied ListEndpoints");
+            await expect(r.resolve("voyage-4-lite")).rejects.toThrow("denied ListEndpoints");
+            expect(discovery.listCalls).toBe(1);
+        });
+
+        test("do not include transient errors such as throttling", async () => {
+            const discovery = new FakeDiscovery([{ name: "ep-a", productId: "prod-lite" }]);
+            const list = discovery.listInServiceEndpointNames.bind(discovery);
+            let throttled = true;
+            discovery.listInServiceEndpointNames = async (): Promise<string[]> => {
+                if (throttled) {
+                    throttled = false;
+                    discovery.listCalls += 1;
+                    throw Object.assign(new Error("Rate exceeded"), { name: "ThrottlingException" });
+                }
+                return list();
+            };
+            const r = resolver(discovery);
+            await expect(r.resolve("voyage-4-lite")).rejects.toThrow("Rate exceeded");
+            expect(await r.resolve("voyage-4-lite")).toBe("ep-a");
+            expect(discovery.listCalls).toBe(2);
+        });
     });
 
     test("concurrent resolves are deduped", async () => {

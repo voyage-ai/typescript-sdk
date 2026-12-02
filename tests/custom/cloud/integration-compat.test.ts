@@ -14,6 +14,8 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { ProviderResolutionError, VoyageAIClient } from "../../../src/extended/index";
 
+const discoveryCalls = vi.hoisted(() => ({ listEndpoints: 0 }));
+
 vi.mock("../../../src/cloud/aws/awsDeps", async (importOriginal) => {
     const original = await importOriginal<typeof import("../../../src/cloud/aws/awsDeps")>();
     const tags: Record<string, string> = { "ep-voyage-3": "voyage-3", "ep-voyage-3-5": "voyage-3.5" };
@@ -26,7 +28,10 @@ vi.mock("../../../src/cloud/aws/awsDeps", async (importOriginal) => {
                 },
             }),
             createDiscovery: () => ({
-                listInServiceEndpointNames: async () => Object.keys(tags),
+                listInServiceEndpointNames: async () => {
+                    discoveryCalls.listEndpoints += 1;
+                    return Object.keys(tags);
+                },
                 getEndpointProductId: async () => undefined,
                 getEndpointModelTag: async (endpointName: string) => tags[endpointName],
             }),
@@ -158,5 +163,20 @@ describe("with VOYAGE_CLOUD_PROVIDER=aws", () => {
         await new LlamaIndexStyleEmbedding({ apiKey: "pa-key", model: "voyage-code-3" }).getTextEmbedding("hi");
 
         expect(calls).toEqual([{ url: "https://api.voyageai.com/v1/embeddings", authorization: "Bearer pa-key" }]);
+    });
+
+    test("falling back does not re-run endpoint discovery on every request", async () => {
+        stubVoyageCloudProvider();
+        vi.spyOn(process, "emitWarning").mockImplementation(() => {});
+        const calls = stubFetch();
+        const before = discoveryCalls.listEndpoints;
+
+        const embedding = new LlamaIndexStyleEmbedding({ apiKey: "pa-key", model: "voyage-law-2" });
+        for (let i = 0; i < 3; i++) {
+            await embedding.getTextEmbedding("hi");
+        }
+
+        expect(calls).toHaveLength(3);
+        expect(discoveryCalls.listEndpoints - before).toBe(1);
     });
 });

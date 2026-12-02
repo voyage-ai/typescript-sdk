@@ -14,10 +14,21 @@
  * Voyage listing) are SKIPPED, never guessed: they are reachable via `endpointMap` or the
  * tag fallback. When a discovery control-plane call is denied by IAM, the discovery raises a
  * `ProviderResolutionError` with kind `authentication` that propagates unchanged.
+ *
+ * Results are cached per model: an endpoint for the life of the resolver, a resolution error for
+ * {@link FAILED_RESOLUTION_TTL_MS}. Without the second, every request for a model that has no
+ * endpoint (served by the API fallback) would re-run `ListEndpoints` and the `Describe*` chain.
+ * Other errors (throttling, network) are not cached.
  */
 
-import { ProviderResolutionError } from "../providers.js";
+import { isProviderResolutionError, ProviderResolutionError } from "../providers.js";
 import type { SageMakerConfig } from "./config.js";
+
+/**
+ * How long a model that could not be resolved stays unresolved before discovery runs again, so an
+ * endpoint deployed later is picked up without a restart.
+ */
+export const FAILED_RESOLUTION_TTL_MS = 60_000;
 
 /** Discovery primitives, mirroring the underlying AWS SageMaker control-plane calls. */
 export interface SageMakerDiscovery {
@@ -45,6 +56,7 @@ export class SageMakerEndpointResolver {
     private readonly discovery: SageMakerDiscovery;
     private readonly productMap: Readonly<Record<string, string>>;
     private readonly cache: Map<string, string> = new Map();
+    private readonly failures: Map<string, { error: ProviderResolutionError; expiresAt: number }> = new Map();
     private readonly inFlight: Map<string, Promise<string>> = new Map();
 
     constructor(config: SageMakerConfig, discovery: SageMakerDiscovery, productMap: Readonly<Record<string, string>>) {
@@ -59,6 +71,13 @@ export class SageMakerEndpointResolver {
         if (cached !== undefined) {
             return cached;
         }
+        const failure = this.failures.get(model);
+        if (failure !== undefined) {
+            if (Date.now() < failure.expiresAt) {
+                throw failure.error;
+            }
+            this.failures.delete(model);
+        }
         // Dedupe concurrent resolves of the same model (async equivalent of the Python
         // resolver's per-instance lock) so the inventory is fetched once.
         const pending = this.inFlight.get(model);
@@ -66,10 +85,18 @@ export class SageMakerEndpointResolver {
             return pending;
         }
         const promise = this.resolveUncached(model)
-            .then((endpoint) => {
-                this.cache.set(model, endpoint);
-                return endpoint;
-            })
+            .then(
+                (endpoint) => {
+                    this.cache.set(model, endpoint);
+                    return endpoint;
+                },
+                (error: unknown) => {
+                    if (isProviderResolutionError(error)) {
+                        this.failures.set(model, { error, expiresAt: Date.now() + FAILED_RESOLUTION_TTL_MS });
+                    }
+                    throw error;
+                },
+            )
             .finally(() => {
                 this.inFlight.delete(model);
             });
