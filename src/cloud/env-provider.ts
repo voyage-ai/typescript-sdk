@@ -9,7 +9,9 @@
  * Values are shared with the Python SDK: unset, empty or `voyage` mean the Voyage API; `aws` means
  * SageMaker, configured from the standard AWS environment (region from `AWS_REGION` /
  * `AWS_DEFAULT_REGION`, credentials from the default chain including `AWS_PROFILE`, endpoints found
- * by discovery or the `voyageai:model` endpoint tag). `azure` and `gcp` are reserved.
+ * by discovery or the `voyageai:model` endpoint tag). There is no environment form of
+ * `endpointMap`: an explicit map is passed in code, through the `provider` option or
+ * `SageMakerVoyageAIClient`. `azure` and `gcp` are reserved.
  *
  * The variable is read when a client is constructed, so a misconfiguration (say, `aws` without a
  * region) fails there.

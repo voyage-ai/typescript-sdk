@@ -29,11 +29,19 @@ export type SageMakerClientOptions = SageMakerOptions & Omit<VoyageAIClientOptio
  */
 export class SageMakerVoyageAIClient extends VoyageAIClient {
     constructor(options: SageMakerClientOptions = {}, internals?: SageMakerProviderInternals) {
-        const { region, awsAccessKeyId, awsSecretAccessKey, awsSessionToken, profileName, ...clientOptions } = options;
+        const {
+            region,
+            endpointMap,
+            awsAccessKeyId,
+            awsSecretAccessKey,
+            awsSessionToken,
+            profileName,
+            ...clientOptions
+        } = options;
         super({
             ...clientOptions,
             provider: sagemakerProvider(
-                { region, awsAccessKeyId, awsSecretAccessKey, awsSessionToken, profileName },
+                { region, endpointMap, awsAccessKeyId, awsSecretAccessKey, awsSessionToken, profileName },
                 internals,
             ),
         });

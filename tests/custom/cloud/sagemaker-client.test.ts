@@ -21,7 +21,7 @@ function jsonResponse(body: unknown, status = 200): Response {
     return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 }
 
-/** Deps whose account has one endpoint, `ep-a`, tagged `voyageai:model=voyage-3`. */
+/** Deps for a solve-by-endpointMap configuration: discovery is never reached. */
 function signingDeps(): AwsDeps {
     return {
         createSigner: () => ({
@@ -31,13 +31,13 @@ function signingDeps(): AwsDeps {
         }),
         createDiscovery: () => ({
             async listInServiceEndpointNames() {
-                return ["ep-a"];
+                return [];
             },
             async getEndpointProductId() {
                 return undefined;
             },
             async getEndpointModelTag() {
-                return "voyage-3";
+                return undefined;
             },
         }),
     };
@@ -49,6 +49,7 @@ describe("SageMakerVoyageAIClient", () => {
         const client = new SageMakerVoyageAIClient(
             {
                 region: "eu-west-1",
+                endpointMap: { "voyage-3": "ep-a" },
                 awsAccessKeyId: "AKIA",
                 awsSecretAccessKey: "secret",
                 apiKey: "key",
@@ -64,6 +65,7 @@ describe("SageMakerVoyageAIClient", () => {
         expect(provider).toBeInstanceOf(SageMakerProvider);
         expect((provider as SageMakerProvider).config).toMatchObject({
             region: "eu-west-1",
+            endpointMap: { "voyage-3": "ep-a" },
             credentials: { type: "static", accessKeyId: "AKIA", secretAccessKey: "secret" },
         });
 
