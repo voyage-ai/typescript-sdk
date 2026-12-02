@@ -59,23 +59,6 @@ export type VoyageAIClientOptions = GeneratedClient.Options & {
 };
 
 /**
- * Drop a blank `apiKey`, so it counts as "not given" — the generated auth then falls back to
- * `VOYAGE_API_KEY` or reports the missing key, instead of sending `Bearer ` with an empty token.
- * Integrations commonly pass `apiKey: process.env.SOMETHING ?? ""`.
- */
-function withoutBlankApiKey(options: GeneratedClient.Options): GeneratedClient.Options {
-    if (typeof options.apiKey === "string" && options.apiKey.trim().length === 0) {
-        const { apiKey: _blank, ...rest } = options;
-        return rest;
-    }
-    return options;
-}
-
-function isNonBlank(value: string | undefined): boolean {
-    return value != null && value.trim().length > 0;
-}
-
-/**
  * Stands in for the Voyage API key on provider calls, so the generated bearer auth never fails
  * for a client that has only cloud credentials. The resulting `Authorization` header is dropped
  * before the request reaches the provider, which signs the request itself.
@@ -89,8 +72,7 @@ export class VoyageAIClient extends GeneratedClient {
     private readonly _warnedModels: Set<string> = new Set();
 
     constructor(options: VoyageAIClientOptions = {}) {
-        const { provider, ...rest } = options;
-        const clientOptions = withoutBlankApiKey(rest);
+        const { provider, ...clientOptions } = options;
         const metadataHeaders = buildMetadataHeaders();
         super({
             ...withDefaultBaseUrl(clientOptions),
@@ -303,9 +285,7 @@ export class VoyageAIClient extends GeneratedClient {
     }
 
     private hasApiKey(): boolean {
-        return (
-            this._options.apiKey != null || (typeof process !== "undefined" && isNonBlank(process.env?.VOYAGE_API_KEY))
-        );
+        return this._options.apiKey != null || (typeof process !== "undefined" && process.env?.VOYAGE_API_KEY != null);
     }
 
     /** Emit the fallback warning at most once per model (same wording as the Python SDK). */

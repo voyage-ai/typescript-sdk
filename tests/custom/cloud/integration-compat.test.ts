@@ -148,10 +148,9 @@ describe("with VOYAGE_CLOUD_PROVIDER=aws", () => {
         stubNoVoyageKey();
         const calls = stubFetch();
 
-        // The integration passes apiKey: "" — that must not count as a key and trigger the API fallback.
-        await expect(
-            new LlamaIndexStyleEmbedding({ model: "voyage-code-3" }).getTextEmbedding("hi"),
-        ).rejects.toBeInstanceOf(ProviderResolutionError);
+        await expect(new LangChainStyleEmbeddings({ model: "voyage-code-3" }).embedQuery("hi")).rejects.toBeInstanceOf(
+            ProviderResolutionError,
+        );
         expect(calls).toEqual([]);
     });
 
