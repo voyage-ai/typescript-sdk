@@ -61,7 +61,7 @@ jobs:
                   fi
 
                   releases=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
-                      --jq ".[] | select(.tag_name == \"$version\") | \"\(.id) \(.draft)\"")
+                      --jq ".[] | select(.tag_name == \"$version\" or (.draft and .name == \"$version\")) | \"\(.id) \(.draft)\"")
 
                   if [[ -z "$releases" ]]; then
                       echo "Creating draft release $version."
@@ -80,7 +80,8 @@ jobs:
                       exit 0
                   fi
 
+                  # tag_name must be sent again: a PATCH on a draft without it resets the tag to "untagged-...".
                   echo "Regenerating the notes of draft release $version (id $draft_id)."
                   notes=$(gh api -X POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
                       -f tag_name="$version" -f target_commitish=main --jq .body)
-                  run gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$draft_id" -f body="$notes" --silent
+                  run gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$draft_id" -f tag_name="$version" -f target_commitish=main -f body="$notes" --silent
