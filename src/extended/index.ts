@@ -18,6 +18,7 @@ export type {
     ChunkFn,
     ContextualizedEmbeddingsResultItem,
     ContextualizedEmbedOptions,
+    ContextualizedEmbedResponseWithResult,
     ContextualizedEmbedResult,
 } from "./ExtendedClient.js";
 // Export our extended client as the main one
