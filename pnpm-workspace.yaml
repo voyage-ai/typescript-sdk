@@ -1,5 +1,1 @@
 packages: ['.']
-allowBuilds:
-  node-llama-cpp: false
-  onnxruntime-node: false
-  protobufjs: false
