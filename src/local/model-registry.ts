@@ -30,7 +30,10 @@ export const SUPPORTED_MODELS: Record<string, LocalModelConfig> = {
         ggufModelUri: "hf:MongoDB/voyage-4-nano-GGUF/voyage-4-nano-Q8_0.gguf",
         defaultDimension: 2048,
         supportedDimensions: [2048, 1024, 512, 256],
-        supportedPrecisions: ["float32", "int8", "uint8", "binary", "ubinary"],
+        // int8 / uint8 are not offered: the hosted API quantizes with fixed calibration ranges that local
+        // models do not have, so locally computed int8 values would not be comparable. The Python SDK
+        // rejects them the same way.
+        supportedPrecisions: ["float", "float32", "binary", "ubinary"],
         maxTokens: 32768,
         prompts: {
             query: "Represent the query for retrieving supporting documents: ",
@@ -79,6 +82,13 @@ export function validatePrecision(config: LocalModelConfig, precision?: string):
     if (precision == null) {
         return undefined;
     }
+    if (precision === "int8" || precision === "uint8") {
+        throw new Error(
+            `outputDtype '${precision}' is not supported for local models: ` +
+                "int8/uint8 quantization needs fixed calibration ranges to match the hosted API. " +
+                `Use one of: ${config.supportedPrecisions.join(", ")}.`
+        );
+    }
     if (!config.supportedPrecisions.includes(precision)) {
         throw new Error(
             `Invalid outputDtype '${precision}'. ` +
@@ -86,4 +96,15 @@ export function validatePrecision(config: LocalModelConfig, precision?: string):
         );
     }
     return precision;
+}
+
+/** Validate `encodingFormat`: only `base64` (or none, for plain number arrays) exists. */
+export function validateEncodingFormat(encodingFormat?: string | null): "base64" | undefined {
+    if (encodingFormat == null) {
+        return undefined;
+    }
+    if (encodingFormat !== "base64") {
+        throw new Error(`Invalid encodingFormat '${encodingFormat}'. Supported: base64 (or omit it).`);
+    }
+    return encodingFormat;
 }
