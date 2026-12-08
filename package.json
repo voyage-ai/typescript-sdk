@@ -41,7 +41,8 @@
         "dist",
         "reference.md",
         "README.md",
-        "LICENSE"
+        "LICENSE",
+        "CHANGELOG.md"
     ],
     "scripts": {
         "format": "biome format --write --skip-parse-errors --no-errors-on-unmatched --max-diagnostics=none",
@@ -94,7 +95,7 @@
         "path": false,
         "stream": false
     },
-    "packageManager": "pnpm@10.34.9",
+    "packageManager": "pnpm@10.20.0",
     "engines": {
         "node": ">=18.0.0"
     },
