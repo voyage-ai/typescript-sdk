@@ -1,0 +1,95 @@
+name: changelog
+
+# Keeps CHANGELOG.md in sync with the "Highlights" section of the GitHub release notes.
+# You only edit the release notes; this workflow copies the Highlights into CHANGELOG.md
+# and commits to main.
+#
+#  - Automatic: when a release is published, its Highlights are added (if the version is
+#    not in CHANGELOG.md yet). That commit comes after the tag.
+#  - Before the tag (optional): after you finish editing the draft, run this workflow by hand
+#    with tag=<version> and update=true. The Highlights of the draft are written to CHANGELOG.md,
+#    and the tag created by "Publish release" then already contains them.
+#
+# Release without a "## Highlights" section: the entry only links to the release notes.
+
+on:
+    release:
+        types: [published]
+    workflow_dispatch:
+        inputs:
+            tag:
+                description: "Release (tag name, draft or published) whose Highlights go to CHANGELOG.md"
+                type: string
+                required: true
+            update:
+                description: "Replace the entry if the version is already in CHANGELOG.md"
+                type: boolean
+                default: true
+            dry_run:
+                description: "Only print the resulting CHANGELOG.md, do not commit"
+                type: boolean
+                default: false
+
+permissions:
+    contents: write
+
+concurrency:
+    group: changelog
+
+jobs:
+    changelog:
+        runs-on: ubuntu-latest
+
+        steps:
+            - name: Checkout main
+              uses: actions/checkout@v4
+              with:
+                  ref: main
+
+            - name: Update CHANGELOG.md
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  EVENT_TAG: ${{ github.event.release.tag_name }}
+                  INPUT_TAG: ${{ inputs.tag }}
+                  UPDATE: ${{ inputs.update == true && '1' || '0' }}
+                  DRY_RUN: ${{ inputs.dry_run == true }}
+              run: |
+                  set -euo pipefail
+
+                  tag="${EVENT_TAG:-$INPUT_TAG}"
+                  # A draft is not reachable through releases/tags/<tag>, so look it up in the list.
+                  releases=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
+                      --jq "[.[] | select(.tag_name == \"$tag\") | {tag_name, published_at, body, prerelease, draft}]" \
+                      | jq -s 'add')
+                  if [[ "$(jq length <<< "$releases")" == "0" ]]; then
+                      echo "::error::Release $tag not found."
+                      exit 1
+                  fi
+                  # A draft has no publication date yet: use today.
+                  releases=$(jq --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+                      'map(if .published_at == null then .published_at = $now else . end)' <<< "$releases")
+
+                  node .github/scripts/changelog.mjs CHANGELOG.md "$GITHUB_REPOSITORY" "$releases"
+
+                  if git diff --quiet -- CHANGELOG.md && [[ -z "$(git ls-files --others --exclude-standard CHANGELOG.md)" ]]; then
+                      echo "CHANGELOG.md unchanged."
+                      exit 0
+                  fi
+
+                  if [[ "$DRY_RUN" == "true" ]]; then
+                      echo "[dry-run] CHANGELOG.md would change:"
+                      head -n 60 CHANGELOG.md
+                      exit 0
+                  fi
+
+                  git config user.name "github-actions[bot]"
+                  git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+                  git add CHANGELOG.md
+                  git commit -m "docs: update CHANGELOG.md for $tag"
+                  for attempt in 1 2 3; do
+                      if git push origin HEAD:main; then exit 0; fi
+                      echo "Push rejected (attempt $attempt), rebasing."
+                      git pull --rebase origin main
+                  done
+                  echo "::error::Could not push CHANGELOG.md to main."
+                  exit 1
