@@ -5,6 +5,7 @@ export {
     isLocalModel,
     getModelConfig,
     validateDimension,
+    validateEncodingFormat,
     validatePrecision,
     SUPPORTED_MODELS,
 } from "./model-registry.js";

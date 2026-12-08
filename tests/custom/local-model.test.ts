@@ -63,8 +63,14 @@ describe("Precision Validation", () => {
     });
 
     test("accepts supported precisions", () => {
-        expect(validatePrecision(config, "float32")).toBe("float32");
-        expect(validatePrecision(config, "int8")).toBe("int8");
+        for (const dtype of ["float", "float32", "binary", "ubinary"]) {
+            expect(validatePrecision(config, dtype)).toBe(dtype);
+        }
+    });
+
+    test("rejects int8 and uint8 with an explanation (no calibration ranges locally)", () => {
+        expect(() => validatePrecision(config, "int8")).toThrow("not supported for local models");
+        expect(() => validatePrecision(config, "uint8")).toThrow("calibration ranges");
     });
 
     test("rejects unsupported precisions", () => {
