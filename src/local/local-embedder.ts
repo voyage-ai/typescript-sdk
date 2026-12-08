@@ -9,8 +9,10 @@ import {
     getPromptForInputType,
     type LocalModelConfig,
     validateDimension,
+    validateEncodingFormat,
     validatePrecision,
 } from "./model-registry.js";
+import { applyOutputDtype, toBase64 } from "./quantize.js";
 
 // node-llama-cpp is ESM-only and uses top-level await, so require() can't load it. A plain
 // import() would be compiled to require() in the CommonJS build, so keep a native dynamic import.
@@ -99,6 +101,7 @@ export async function localEmbed(request: VoyageAI.EmbedRequest): Promise<Voyage
     const config = getModelConfig(request.model);
     const dimension = validateDimension(config, request.outputDimension);
     validatePrecision(config, request.outputDtype);
+    validateEncodingFormat(request.encodingFormat);
 
     const loaded = await loadModel(config);
     const run = loaded.queue.then(() => embedWithModel(loaded, config, request, dimension));
@@ -143,17 +146,21 @@ async function embedWithModel(
     let totalTokens = 0;
     for (const tokens of tokenized) {
         const { vector } = await context.getEmbeddingFor(tokens);
-        // Truncate to the requested Matryoshka dimension and re-normalize
-        embeddings.push(normalize(Array.from(vector as ArrayLike<number>).slice(0, dimension)));
+        // Truncate to the requested Matryoshka dimension and re-normalize, then apply outputDtype
+        const normalized = normalize(Array.from(vector as ArrayLike<number>).slice(0, dimension));
+        embeddings.push(applyOutputDtype(normalized, request.outputDtype));
         totalTokens += tokens.length;
     }
+
+    const base64 = validateEncodingFormat(request.encodingFormat) === "base64";
 
     return {
         object: "list",
         model: request.model,
         data: embeddings.map((embedding, idx) => ({
             object: "embedding",
-            embedding,
+            // Like the hosted API, `encodingFormat: "base64"` returns a base64 string instead of a number array.
+            embedding: base64 ? (toBase64(embedding, request.outputDtype) as unknown as number[]) : embedding,
             index: idx,
         })),
         usage: { totalTokens },

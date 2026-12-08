@@ -114,6 +114,9 @@ export class VoyageAIClient extends GeneratedClient {
      * Voyage embedding endpoint receives as input a string (or a list of strings) and other arguments such as the preferred model name, and returns a response containing a list of embeddings.
      *
      * For local models (e.g., 'voyage-4-nano'), embeddings are computed locally using Transformers.js.
+     * Locally, `outputDtype` supports `float`, `binary` and `ubinary` (bit-packed like the API) and
+     * `encodingFormat: "base64"` is honored; `int8` and `uint8` are rejected (they need the API's fixed
+     * calibration ranges).
      * For all other models, the request is forwarded to the configured provider, or the Voyage AI API.
      *
      * @param {VoyageAI.EmbedRequest} request

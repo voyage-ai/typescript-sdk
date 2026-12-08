@@ -123,16 +123,23 @@ describeIfNodeLlamaCpp("voyage-4-nano local model edge cases", () => {
         expect(result.data?.length).toBe(1);
     }, 60000);
 
-    test("silently ignores encodingFormat parameter (returns number[])", async () => {
+    test("encodingFormat base64 returns a base64 string of the float32 values", async () => {
         const client = makeClient();
-        const result = await client.embed({
-            input: "test",
-            model: "voyage-4-nano",
-            encodingFormat: "base64",
-        });
-        expect(result.data?.length).toBe(1);
-        expect(Array.isArray(result.data![0].embedding)).toBe(true);
-        expect(typeof result.data![0].embedding![0]).toBe("number");
+        const plain = await client.embed({ input: "test", model: "voyage-4-nano" });
+        const result = await client.embed({ input: "test", model: "voyage-4-nano", encodingFormat: "base64" });
+        const encoded = result.data![0].embedding as unknown as string;
+        expect(typeof encoded).toBe("string");
+        const bytes = Buffer.from(encoded, "base64");
+        expect(bytes.length).toBe(2048 * 4);
+        const decoded = new Float32Array(bytes.buffer, bytes.byteOffset, 2048);
+        decoded.forEach((value, i) => expect(value).toBeCloseTo(plain.data![0].embedding![i], 6));
+    }, 60000);
+
+    test("invalid encodingFormat throws Error", async () => {
+        const client = makeClient();
+        await expect(
+            client.embed({ input: "test", model: "voyage-4-nano", encodingFormat: "hex" as any })
+        ).rejects.toThrow("Invalid encodingFormat");
     }, 60000);
 
     // --- Invalid dimensions ---

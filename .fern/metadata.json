@@ -24,14 +24,15 @@
                     },
                     "default": "./dist/cjs/extended/index.js"
                 }
-            }
+            },
+            "files": ["dist", "reference.md", "README.md", "LICENSE", "CHANGELOG.md"]
         },
         "extraDevDependencies": {
-            "vitest": "^4.0.0",
-            "@vitest/coverage-v8": "^4.0.0",
+            "vitest": "^5.0.0",
+            "@vitest/coverage-v8": "^5.0.0",
             "typescript": "~5.9.0",
-            "msw": "3.0.4",
-            "@biomejs/biome": "2.6.6",
+            "msw": "3.0.8",
+            "@biomejs/biome": "2.6.9",
             "node-llama-cpp": "^3.22.3"
         },
         "extraPeerDependencies": {
@@ -51,6 +52,6 @@
             }
         }
     },
-    "originGitCommit": "f1605611c020632ee29aa4b01f71b45f089f499a",
-    "sdkVersion": "0.6.1"
+    "originGitCommit": "da71e80408de9b33a5af31b49d0a0ae359d3cac9",
+    "sdkVersion": "0.6.2"
 }
