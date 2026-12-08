@@ -1,0 +1,14 @@
+# Categories for GitHub's generated release notes (draft-release workflow and the
+# "Generate release notes" button). A PR is listed under the first category it matches.
+changelog:
+    categories:
+        - title: Changes
+          labels: ["*"]
+          exclude:
+              authors: [fern-api, "fern-api[bot]", xgen-renovate, "xgen-renovate[bot]"]
+        - title: Dependencies
+          labels: ["*"]
+          exclude:
+              authors: [fern-api, "fern-api[bot]"]
+        - title: SDK regeneration (Fern)
+          labels: ["*"]

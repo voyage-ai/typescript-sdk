@@ -16,6 +16,7 @@ import {
     type ClientMetadataEntry,
     formatWrapperHeader,
     validateClientMetadataEntry,
+    withModelHeader,
 } from "./client-metadata.js";
 
 export type ChunkFn = (text: string) => string[];
@@ -37,6 +38,14 @@ export interface ContextualizedEmbedResult {
     chunkerVersion?: string;
     rawResponse: VoyageAI.ContextualizedEmbedResponse;
 }
+
+/**
+ * What `contextualizedEmbed()` resolves to: the wrapped result (`results`, `totalTokens`, ...)
+ * plus every field of the generated API response (`data`, `usage`, `model`, ...).
+ * Being a superset of `VoyageAI.ContextualizedEmbedResponse` keeps the override assignable to the
+ * generated client's method, which the emitted `.d.ts` needs to typecheck with `skipLibCheck: false`.
+ */
+export type ContextualizedEmbedResponseWithResult = ContextualizedEmbedResult & VoyageAI.ContextualizedEmbedResponse;
 
 export class VoyageAIClient extends GeneratedClient {
     private readonly _wrappers: ClientMetadataEntry[] = [];
@@ -81,7 +90,28 @@ export class VoyageAIClient extends GeneratedClient {
                 localEmbed(request).then((data) => ({ data, rawResponse: unknownRawResponse })),
             );
         }
-        return super.embed(request, requestOptions);
+        return rejectOnThrow(() => super.embed(request, withModelHeader(request.model, requestOptions)));
+    }
+
+    /**
+     * Voyage reranker endpoint receives as input a query, a list of documents, and other arguments such as the model name, and returns a response containing the reranking results.
+     * The model is also sent as the `X-Voyage-Model` header.
+     */
+    public rerank(
+        request: VoyageAI.RerankRequest,
+        requestOptions?: GeneratedClient.RequestOptions,
+    ): HttpResponsePromise<VoyageAI.RerankResponse> {
+        return rejectOnThrow(() => super.rerank(request, withModelHeader(request.model, requestOptions)));
+    }
+
+    /**
+     * Voyage multimodal embedding endpoint. The model is also sent as the `X-Voyage-Model` header.
+     */
+    public multimodalEmbed(
+        request: VoyageAI.MultimodalEmbedRequest,
+        requestOptions?: GeneratedClient.RequestOptions,
+    ): HttpResponsePromise<VoyageAI.MultimodalEmbedResponse> {
+        return rejectOnThrow(() => super.multimodalEmbed(request, withModelHeader(request.model, requestOptions)));
     }
 
     /**
@@ -94,25 +124,33 @@ export class VoyageAIClient extends GeneratedClient {
      * @param request - Embed request with optional `chunkFn` for client-side chunking.
      * @param requestOptions - Request-specific configuration.
      */
-    // @ts-expect-error Return type narrowed from HttpResponsePromise to wrapped result
-    public async contextualizedEmbed(
+    public contextualizedEmbed(
         request: ContextualizedEmbedOptions,
         requestOptions?: GeneratedClient.RequestOptions,
-    ): Promise<ContextualizedEmbedResult> {
-        const { chunkFn, ...apiRequest } = request;
-        const normalizedRequest = validateAndNormalizeContextualizedInputs(apiRequest, chunkFn);
+    ): HttpResponsePromise<ContextualizedEmbedResponseWithResult> {
+        return rejectOnThrow(() => {
+            const { chunkFn, ...apiRequest } = request;
+            const normalizedRequest = validateAndNormalizeContextualizedInputs(apiRequest, chunkFn);
 
-        const requestInputs = chunkFn
-            ? applyChunking(normalizedRequest.inputs as string[][], chunkFn)
-            : normalizedRequest.inputs;
+            const requestInputs = chunkFn
+                ? applyChunking(normalizedRequest.inputs as string[][], chunkFn)
+                : normalizedRequest.inputs;
 
-        const response = await super.contextualizedEmbed(
-            { ...normalizedRequest, inputs: requestInputs },
-            requestOptions,
-        );
+            const clientChunkTexts = chunkFn ? (requestInputs as string[][]) : undefined;
 
-        const clientChunkTexts = chunkFn ? (requestInputs as string[][]) : undefined;
-        return buildContextualizedResult(response, clientChunkTexts);
+            return HttpResponsePromise.fromPromise(
+                super
+                    .contextualizedEmbed(
+                        { ...normalizedRequest, inputs: requestInputs },
+                        withModelHeader(normalizedRequest.model, requestOptions),
+                    )
+                    .withRawResponse()
+                    .then(({ data, rawResponse }) => ({
+                        data: { ...data, ...buildContextualizedResult(data, clientChunkTexts) },
+                        rawResponse,
+                    })),
+            );
+        });
     }
 
     /**
@@ -134,7 +172,7 @@ export class VoyageAIClient extends GeneratedClient {
 
     /**
      * Register a wrapper library's metadata so it is included in subsequent
-     * requests via the `X-VoyageAI-Wrapper` header. Name and version are trimmed;
+     * requests via the `X-Voyage-Wrapper` header. Name and version are trimmed;
      * duplicate entries (same trimmed name + version) are silently ignored.
      *
      * @param entry - The wrapper name and version to register.
@@ -151,12 +189,20 @@ export class VoyageAIClient extends GeneratedClient {
             this._wrappers.push(entry);
             const wrapperValue = formatWrapperHeader(this._wrappers);
             if (wrapperValue != null) {
-                (this._options as any).headers = mergeHeaders(
-                    (this._options as any).headers,
-                    { "X-VoyageAI-Wrapper": wrapperValue },
-                );
+                (this._options as any).headers = mergeHeaders((this._options as any).headers, {
+                    "X-Voyage-Wrapper": wrapperValue,
+                });
             }
         }
+    }
+}
+
+/** Turn a synchronous validation error into a rejected promise, so callers see one failure mode. */
+function rejectOnThrow<T>(call: () => HttpResponsePromise<T>): HttpResponsePromise<T> {
+    try {
+        return call();
+    } catch (error) {
+        return HttpResponsePromise.fromPromise<T>(Promise.reject(error));
     }
 }
 
