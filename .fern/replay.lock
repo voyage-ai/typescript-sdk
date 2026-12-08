@@ -18,5 +18,487 @@ generations:
     cli_version: unknown
     generator_versions:
       fernapi/fern-typescript-sdk: 3.48.2
-current_generation: 617f90890a7fbd88195013ec18aefa0dce54d277
-patches: []
+  - commit_sha: fdb45f6b0c36a828d1ce4dcea3950081d47500cd
+    tree_hash: a51d72e82c915f45c11a05ec8e07bf28bc40da34
+    timestamp: 2026-12-08T14:10:35.439Z
+    cli_version: unknown
+    generator_versions:
+      fernapi/fern-typescript-sdk: 3.48.2
+current_generation: fdb45f6b0c36a828d1ce4dcea3950081d47500cd
+patches:
+  - id: patch-9c80a3f0
+    content_hash: sha256:3edb5881d3f207ee10abe0e5780220349d278c44a881f31aa98d4ad9019c802e
+    original_commit: 9c80a3f028b35462515b1c20133b8194f9e27dcb
+    original_message: "chore: keep packageManager pnpm@10.34.5"
+    original_author: fzowl <zoltan@voyageai.com>
+    base_generation: fdb45f6b0c36a828d1ce4dcea3950081d47500cd
+    files:
+      - package.json
+    patch_content: |
+      diff --git a/package.json b/package.json
+      index a712657..2a127ca 100644
+      --- a/package.json
+      +++ b/package.json
+      @@ -84,7 +84,7 @@
+               "vitest": "^5.0.0",
+               "msw": "3.0.8",
+               "@types/node": "^18.19.70",
+      -        "typescript": "~5.9.0",
+      +        "typescript": "~7.0.0",
+               "@biomejs/biome": "2.6.9",
+               "@vitest/coverage-v8": "^5.0.0",
+               "node-llama-cpp": "^3.22.3"
+      @@ -95,7 +95,7 @@
+               "path": false,
+               "stream": false
+           },
+      -    "packageManager": "pnpm@10.20.0",
+      +    "packageManager": "pnpm@12.25.1",
+           "engines": {
+               "node": ">=18.0.0"
+           },
+    theirs_snapshot:
+      package.json: |
+        {
+            "name": "voyageai",
+            "version": "0.6.2",
+            "private": false,
+            "repository": {
+                "type": "git",
+                "url": "git+https://github.com/voyage-ai/typescript-sdk.git"
+            },
+            "type": "commonjs",
+            "main": "./dist/cjs/extended/index.js",
+            "module": "./dist/esm/index.mjs",
+            "types": "./dist/cjs/extended/index.d.ts",
+            "exports": {
+                ".": {
+                    "types": "./dist/cjs/extended/index.d.ts",
+                    "import": {
+                        "types": "./dist/esm/extended/index.d.mts",
+                        "default": "./dist/esm/extended/index.mjs"
+                    },
+                    "require": {
+                        "types": "./dist/cjs/extended/index.d.ts",
+                        "default": "./dist/cjs/extended/index.js"
+                    },
+                    "default": "./dist/cjs/extended/index.js"
+                },
+                "./serialization": {
+                    "types": "./dist/cjs/serialization/index.d.ts",
+                    "import": {
+                        "types": "./dist/esm/serialization/index.d.mts",
+                        "default": "./dist/esm/serialization/index.mjs"
+                    },
+                    "require": {
+                        "types": "./dist/cjs/serialization/index.d.ts",
+                        "default": "./dist/cjs/serialization/index.js"
+                    },
+                    "default": "./dist/cjs/serialization/index.js"
+                },
+                "./package.json": "./package.json"
+            },
+            "files": [
+                "dist",
+                "reference.md",
+                "README.md",
+                "LICENSE",
+                "CHANGELOG.md"
+            ],
+            "scripts": {
+                "format": "biome format --write --skip-parse-errors --no-errors-on-unmatched --max-diagnostics=none",
+                "format:check": "biome format --skip-parse-errors --no-errors-on-unmatched --max-diagnostics=none",
+                "lint": "biome lint --skip-parse-errors --no-errors-on-unmatched --max-diagnostics=none",
+                "lint:fix": "biome lint --fix --unsafe --skip-parse-errors --no-errors-on-unmatched --max-diagnostics=none",
+                "check": "biome check --skip-parse-errors --no-errors-on-unmatched --max-diagnostics=none",
+                "check:fix": "biome check --fix --unsafe --skip-parse-errors --no-errors-on-unmatched --max-diagnostics=none",
+                "build": "pnpm build:cjs && pnpm build:esm",
+                "build:cjs": "tsc --project ./tsconfig.cjs.json",
+                "build:esm": "tsc --project ./tsconfig.esm.json && node scripts/rename-to-esm-files.js dist/esm",
+                "test": "vitest",
+                "test:unit": "vitest --project unit",
+                "test:wire": "vitest --project wire"
+            },
+            "dependencies": {
+                "node-fetch": "^2.7.0"
+            },
+            "peerDependencies": {
+                "@huggingface/transformers": "^3.8.0 || ^4.0.0",
+                "onnxruntime-node": ">=1.17.0",
+                "node-llama-cpp": "^3.22.3"
+            },
+            "peerDependenciesMeta": {
+                "@huggingface/transformers": {
+                    "optional": true
+                },
+                "onnxruntime-node": {
+                    "optional": true
+                },
+                "node-llama-cpp": {
+                    "optional": true
+                }
+            },
+            "devDependencies": {
+                "@types/node-fetch": "^2.6.12",
+                "webpack": "^5.97.1",
+                "ts-loader": "^9.5.1",
+                "vitest": "^5.0.0",
+                "msw": "3.0.8",
+                "@types/node": "^18.19.70",
+                "typescript": "~7.0.0",
+                "@biomejs/biome": "2.6.9",
+                "@vitest/coverage-v8": "^5.0.0",
+                "node-llama-cpp": "^3.22.3"
+            },
+            "browser": {
+                "fs": false,
+                "os": false,
+                "path": false,
+                "stream": false
+            },
+            "packageManager": "pnpm@12.25.1",
+            "engines": {
+                "node": ">=18.0.0"
+            },
+            "sideEffects": false,
+            "license": "MIT"
+        }
+  - id: patch-3210dcd7
+    content_hash: sha256:51c5dd67a91c044a4e3c81324d1cd1f7554ffd1544d33c46dc198addbce0e6de
+    original_commit: 3210dcd7533b1db6a6ecc67d52aafca0e05dfc0a
+    original_message: "chore: update typescript to v7 and drop the options TypeScript 7 removed (#88)"
+    original_author: fzowl <160063452+fzowl@users.noreply.github.com>
+    base_generation: fdb45f6b0c36a828d1ce4dcea3950081d47500cd
+    files:
+      - package.json
+      - tsconfig.base.json
+    patch_content: |
+      diff --git a/package.json b/package.json
+      index a712657..2a127ca 100644
+      --- a/package.json
+      +++ b/package.json
+      @@ -84,7 +84,7 @@
+               "vitest": "^5.0.0",
+               "msw": "3.0.8",
+               "@types/node": "^18.19.70",
+      -        "typescript": "~5.9.0",
+      +        "typescript": "~7.0.0",
+               "@biomejs/biome": "2.6.9",
+               "@vitest/coverage-v8": "^5.0.0",
+               "node-llama-cpp": "^3.22.3"
+      @@ -95,7 +95,7 @@
+               "path": false,
+               "stream": false
+           },
+      -    "packageManager": "pnpm@10.20.0",
+      +    "packageManager": "pnpm@12.25.1",
+           "engines": {
+               "node": ">=18.0.0"
+           },
+      diff --git a/tsconfig.base.json b/tsconfig.base.json
+      index d762767..503469d 100644
+      --- a/tsconfig.base.json
+      +++ b/tsconfig.base.json
+      @@ -3,13 +3,11 @@
+               "extendedDiagnostics": true,
+               "strict": true,
+               "target": "ES6",
+      -        "moduleResolution": "node",
+               "esModuleInterop": true,
+               "skipLibCheck": true,
+               "declaration": true,
+               "outDir": "dist",
+               "rootDir": "src",
+      -        "baseUrl": "src",
+               "isolatedModules": true,
+               "isolatedDeclarations": true
+           },
+    theirs_snapshot:
+      package.json: |
+        {
+            "name": "voyageai",
+            "version": "0.6.2",
+            "private": false,
+            "repository": {
+                "type": "git",
+                "url": "git+https://github.com/voyage-ai/typescript-sdk.git"
+            },
+            "type": "commonjs",
+            "main": "./dist/cjs/extended/index.js",
+            "module": "./dist/esm/index.mjs",
+            "types": "./dist/cjs/extended/index.d.ts",
+            "exports": {
+                ".": {
+                    "types": "./dist/cjs/extended/index.d.ts",
+                    "import": {
+                        "types": "./dist/esm/extended/index.d.mts",
+                        "default": "./dist/esm/extended/index.mjs"
+                    },
+                    "require": {
+                        "types": "./dist/cjs/extended/index.d.ts",
+                        "default": "./dist/cjs/extended/index.js"
+                    },
+                    "default": "./dist/cjs/extended/index.js"
+                },
+                "./serialization": {
+                    "types": "./dist/cjs/serialization/index.d.ts",
+                    "import": {
+                        "types": "./dist/esm/serialization/index.d.mts",
+                        "default": "./dist/esm/serialization/index.mjs"
+                    },
+                    "require": {
+                        "types": "./dist/cjs/serialization/index.d.ts",
+                        "default": "./dist/cjs/serialization/index.js"
+                    },
+                    "default": "./dist/cjs/serialization/index.js"
+                },
+                "./package.json": "./package.json"
+            },
+            "files": [
+                "dist",
+                "reference.md",
+                "README.md",
+                "LICENSE",
+                "CHANGELOG.md"
+            ],
+            "scripts": {
+                "format": "biome format --write --skip-parse-errors --no-errors-on-unmatched --max-diagnostics=none",
+                "format:check": "biome format --skip-parse-errors --no-errors-on-unmatched --max-diagnostics=none",
+                "lint": "biome lint --skip-parse-errors --no-errors-on-unmatched --max-diagnostics=none",
+                "lint:fix": "biome lint --fix --unsafe --skip-parse-errors --no-errors-on-unmatched --max-diagnostics=none",
+                "check": "biome check --skip-parse-errors --no-errors-on-unmatched --max-diagnostics=none",
+                "check:fix": "biome check --fix --unsafe --skip-parse-errors --no-errors-on-unmatched --max-diagnostics=none",
+                "build": "pnpm build:cjs && pnpm build:esm",
+                "build:cjs": "tsc --project ./tsconfig.cjs.json",
+                "build:esm": "tsc --project ./tsconfig.esm.json && node scripts/rename-to-esm-files.js dist/esm",
+                "test": "vitest",
+                "test:unit": "vitest --project unit",
+                "test:wire": "vitest --project wire"
+            },
+            "dependencies": {
+                "node-fetch": "^2.7.0"
+            },
+            "peerDependencies": {
+                "@huggingface/transformers": "^3.8.0 || ^4.0.0",
+                "onnxruntime-node": ">=1.17.0",
+                "node-llama-cpp": "^3.22.3"
+            },
+            "peerDependenciesMeta": {
+                "@huggingface/transformers": {
+                    "optional": true
+                },
+                "onnxruntime-node": {
+                    "optional": true
+                },
+                "node-llama-cpp": {
+                    "optional": true
+                }
+            },
+            "devDependencies": {
+                "@types/node-fetch": "^2.6.12",
+                "webpack": "^5.97.1",
+                "ts-loader": "^9.5.1",
+                "vitest": "^5.0.0",
+                "msw": "3.0.8",
+                "@types/node": "^18.19.70",
+                "typescript": "~7.0.0",
+                "@biomejs/biome": "2.6.9",
+                "@vitest/coverage-v8": "^5.0.0",
+                "node-llama-cpp": "^3.22.3"
+            },
+            "browser": {
+                "fs": false,
+                "os": false,
+                "path": false,
+                "stream": false
+            },
+            "packageManager": "pnpm@12.25.1",
+            "engines": {
+                "node": ">=18.0.0"
+            },
+            "sideEffects": false,
+            "license": "MIT"
+        }
+      tsconfig.base.json: |
+        {
+            "compilerOptions": {
+                "extendedDiagnostics": true,
+                "strict": true,
+                "target": "ES6",
+                "esModuleInterop": true,
+                "skipLibCheck": true,
+                "declaration": true,
+                "outDir": "dist",
+                "rootDir": "src",
+                "isolatedModules": true,
+                "isolatedDeclarations": true
+            },
+            "include": ["src"],
+            "exclude": []
+        }
+  - id: patch-5d41f075
+    content_hash: sha256:144077a751ac84af0e25f3ff8eb5d3a10af4b4d7c6153f021afa8f9c74a14c7d
+    original_commit: 5d41f075080048238efefd3e281d51e6545e5d88
+    original_message: "chore: update pnpm to v12 and set allowBuilds explicitly (#89)"
+    original_author: fzowl <160063452+fzowl@users.noreply.github.com>
+    base_generation: fdb45f6b0c36a828d1ce4dcea3950081d47500cd
+    files:
+      - package.json
+      - pnpm-workspace.yaml
+    patch_content: |
+      diff --git a/package.json b/package.json
+      index a712657..2a127ca 100644
+      --- a/package.json
+      +++ b/package.json
+      @@ -84,7 +84,7 @@
+               "vitest": "^5.0.0",
+               "msw": "3.0.8",
+               "@types/node": "^18.19.70",
+      -        "typescript": "~5.9.0",
+      +        "typescript": "~7.0.0",
+               "@biomejs/biome": "2.6.9",
+               "@vitest/coverage-v8": "^5.0.0",
+               "node-llama-cpp": "^3.22.3"
+      @@ -95,7 +95,7 @@
+               "path": false,
+               "stream": false
+           },
+      -    "packageManager": "pnpm@10.20.0",
+      +    "packageManager": "pnpm@12.25.1",
+           "engines": {
+               "node": ">=18.0.0"
+           },
+      diff --git a/pnpm-workspace.yaml b/pnpm-workspace.yaml
+      index 6e4c395..19a8a35 100644
+      --- a/pnpm-workspace.yaml
+      +++ b/pnpm-workspace.yaml
+      @@ -1 +1,5 @@
+      -packages: ['.']
+      \ No newline at end of file
+      +packages: ['.']
+      +allowBuilds:
+      +  node-llama-cpp: false
+      +  onnxruntime-node: false
+      +  protobufjs: false
+    theirs_snapshot:
+      package.json: |
+        {
+            "name": "voyageai",
+            "version": "0.6.2",
+            "private": false,
+            "repository": {
+                "type": "git",
+                "url": "git+https://github.com/voyage-ai/typescript-sdk.git"
+            },
+            "type": "commonjs",
+            "main": "./dist/cjs/extended/index.js",
+            "module": "./dist/esm/index.mjs",
+            "types": "./dist/cjs/extended/index.d.ts",
+            "exports": {
+                ".": {
+                    "types": "./dist/cjs/extended/index.d.ts",
+                    "import": {
+                        "types": "./dist/esm/extended/index.d.mts",
+                        "default": "./dist/esm/extended/index.mjs"
+                    },
+                    "require": {
+                        "types": "./dist/cjs/extended/index.d.ts",
+                        "default": "./dist/cjs/extended/index.js"
+                    },
+                    "default": "./dist/cjs/extended/index.js"
+                },
+                "./serialization": {
+                    "types": "./dist/cjs/serialization/index.d.ts",
+                    "import": {
+                        "types": "./dist/esm/serialization/index.d.mts",
+                        "default": "./dist/esm/serialization/index.mjs"
+                    },
+                    "require": {
+                        "types": "./dist/cjs/serialization/index.d.ts",
+                        "default": "./dist/cjs/serialization/index.js"
+                    },
+                    "default": "./dist/cjs/serialization/index.js"
+                },
+                "./package.json": "./package.json"
+            },
+            "files": [
+                "dist",
+                "reference.md",
+                "README.md",
+                "LICENSE",
+                "CHANGELOG.md"
+            ],
+            "scripts": {
+                "format": "biome format --write --skip-parse-errors --no-errors-on-unmatched --max-diagnostics=none",
+                "format:check": "biome format --skip-parse-errors --no-errors-on-unmatched --max-diagnostics=none",
+                "lint": "biome lint --skip-parse-errors --no-errors-on-unmatched --max-diagnostics=none",
+                "lint:fix": "biome lint --fix --unsafe --skip-parse-errors --no-errors-on-unmatched --max-diagnostics=none",
+                "check": "biome check --skip-parse-errors --no-errors-on-unmatched --max-diagnostics=none",
+                "check:fix": "biome check --fix --unsafe --skip-parse-errors --no-errors-on-unmatched --max-diagnostics=none",
+                "build": "pnpm build:cjs && pnpm build:esm",
+                "build:cjs": "tsc --project ./tsconfig.cjs.json",
+                "build:esm": "tsc --project ./tsconfig.esm.json && node scripts/rename-to-esm-files.js dist/esm",
+                "test": "vitest",
+                "test:unit": "vitest --project unit",
+                "test:wire": "vitest --project wire"
+            },
+            "dependencies": {
+                "node-fetch": "^2.7.0"
+            },
+            "peerDependencies": {
+                "@huggingface/transformers": "^3.8.0 || ^4.0.0",
+                "onnxruntime-node": ">=1.17.0",
+                "node-llama-cpp": "^3.22.3"
+            },
+            "peerDependenciesMeta": {
+                "@huggingface/transformers": {
+                    "optional": true
+                },
+                "onnxruntime-node": {
+                    "optional": true
+                },
+                "node-llama-cpp": {
+                    "optional": true
+                }
+            },
+            "devDependencies": {
+                "@types/node-fetch": "^2.6.12",
+                "webpack": "^5.97.1",
+                "ts-loader": "^9.5.1",
+                "vitest": "^5.0.0",
+                "msw": "3.0.8",
+                "@types/node": "^18.19.70",
+                "typescript": "~7.0.0",
+                "@biomejs/biome": "2.6.9",
+                "@vitest/coverage-v8": "^5.0.0",
+                "node-llama-cpp": "^3.22.3"
+            },
+            "browser": {
+                "fs": false,
+                "os": false,
+                "path": false,
+                "stream": false
+            },
+            "packageManager": "pnpm@12.25.1",
+            "engines": {
+                "node": ">=18.0.0"
+            },
+            "sideEffects": false,
+            "license": "MIT"
+        }
+      pnpm-workspace.yaml: |
+        packages: ['.']
+        allowBuilds:
+          node-llama-cpp: false
+          onnxruntime-node: false
+          protobufjs: false
+dismissals:
+  - patch_id: patch-93595727
+    original_commit: 93595727410806d8f2c88198e25c5d2435b8695a
+    original_message: "chore(deps): update dependency @biomejs/biome to v2.6.9 (#73)"
+    content_hashes:
+      - sha256:028e39a83b7fe8f3c0a2d42637061a97e0d568df1d3206921157c7cb62f35911
+    dismissed_at: 2026-12-08T14:13:46.776Z
+    via: forget
+forgotten_hashes:
+  - sha256:028e39a83b7fe8f3c0a2d42637061a97e0d568df1d3206921157c7cb62f35911

@@ -1,6 +1,6 @@
 {
     "name": "voyageai",
-    "version": "0.6.1",
+    "version": "0.6.2",
     "private": false,
     "repository": {
         "type": "git",
@@ -41,7 +41,8 @@
         "dist",
         "reference.md",
         "README.md",
-        "LICENSE"
+        "LICENSE",
+        "CHANGELOG.md"
     ],
     "scripts": {
         "format": "biome format --write --skip-parse-errors --no-errors-on-unmatched --max-diagnostics=none",
