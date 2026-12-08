@@ -48,17 +48,23 @@ export interface SageMakerProviderInternals {
 export class SageMakerProvider implements Provider {
     /** Provider alias, used in the API-fallback warning. */
     public readonly name: string = "aws";
-    public readonly config: SageMakerConfig;
+
+    /**
+     * The parsed options, static credentials included. A `#` private field, so logging or
+     * serializing a provider (or a client holding it) never shows the credentials. Nothing else
+     * the provider keeps on itself holds them: the signer and discovery capture them in closures.
+     */
+    readonly #config: SageMakerConfig;
 
     private readonly depsLoader: () => Promise<AwsDeps>;
     private readonly productMap: Readonly<Record<string, string>>;
     private depsPromise: Promise<AwsDeps> | undefined;
-    private resolvedConfigPromise: Promise<ResolvedSageMakerConfig> | undefined;
+    private profileRegionPromise: Promise<string> | undefined;
     private signer: SageMakerSigner | undefined;
     private resolver: SageMakerEndpointResolver | undefined;
 
     constructor(options: SageMakerOptions = {}, internals: SageMakerProviderInternals = {}) {
-        this.config = parseSageMakerOptions(
+        this.#config = parseSageMakerOptions(
             options,
             internals.env ?? (typeof process !== "undefined" ? process.env : {}),
         );
@@ -96,26 +102,23 @@ export class SageMakerProvider implements Provider {
      * found nowhere is a plain error, never a `ProviderResolutionError`, so it is not hidden by
      * the API fallback; it is not remembered, so fixing the profile takes effect.
      */
-    private resolvedConfig(): Promise<ResolvedSageMakerConfig> {
-        const region = this.config.region;
+    private async resolvedConfig(): Promise<ResolvedSageMakerConfig> {
+        const region = this.#config.region;
         if (region !== undefined) {
-            return Promise.resolve({ ...this.config, region });
+            return { ...this.#config, region };
         }
-        this.resolvedConfigPromise ??= this.profileRegion().then(
-            (profileRegion) => ({ ...this.config, region: profileRegion }),
-            (error: unknown) => {
-                this.resolvedConfigPromise = undefined;
-                throw error;
-            },
-        );
-        return this.resolvedConfigPromise;
+        this.profileRegionPromise ??= this.profileRegion().catch((error: unknown) => {
+            this.profileRegionPromise = undefined;
+            throw error;
+        });
+        return { ...this.#config, region: await this.profileRegionPromise };
     }
 
     private async profileRegion(): Promise<string> {
         const deps = await this.deps();
         let cause: unknown;
         try {
-            const region = await deps.resolveRegion?.(this.config);
+            const region = await deps.resolveRegion?.(this.#config);
             if (region != null && region.trim().length > 0) {
                 return region;
             }
@@ -130,7 +133,11 @@ export class SageMakerProvider implements Provider {
     private async getResolver(config: ResolvedSageMakerConfig): Promise<SageMakerEndpointResolver> {
         if (this.resolver === undefined) {
             const deps = await this.deps();
-            this.resolver = new SageMakerEndpointResolver(config, deps.createDiscovery(config), this.productMap);
+            this.resolver = new SageMakerEndpointResolver(
+                { region: config.region, endpointMap: config.endpointMap },
+                deps.createDiscovery(config),
+                this.productMap,
+            );
         }
         return this.resolver;
     }

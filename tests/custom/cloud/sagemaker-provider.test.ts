@@ -111,13 +111,22 @@ describe("SageMaker provider activation", () => {
         );
     });
 
-    test("a provider with no options reads the region and credentials from the AWS environment", () => {
+    test("a provider with no options reads the region and credentials from the AWS environment", async () => {
         vi.stubEnv("AWS_REGION", "eu-west-1");
-        const provider = sagemakerProvider();
+        const deps = depsResolving("ep-a", "voyage-3");
+        const createDiscovery = vi.fn(deps.createDiscovery);
+        const provider = sagemakerProvider(
+            {},
+            { depsLoader: async () => ({ ...deps, createDiscovery }), productMap: PRODUCT_MAP },
+        );
         expect(provider.name).toBe("aws");
-        expect(provider.config.region).toBe("eu-west-1");
-        expect(provider.config.endpointMap).toEqual({});
-        expect(provider.config.credentials).toEqual({ type: "default" });
+
+        await provider.resolve("voyage-3");
+        expect(createDiscovery).toHaveBeenCalledWith({
+            region: "eu-west-1",
+            endpointMap: {},
+            credentials: { type: "default" },
+        });
     });
 });
 
@@ -308,8 +317,11 @@ describe("SageMaker region from the AWS profile", () => {
 
         expect(transport.baseUrl).toBe("https://runtime.sagemaker.eu-central-1.amazonaws.com/endpoints/ep-a");
         expect(resolveRegion).toHaveBeenCalledTimes(1);
-        expect(resolveRegion).toHaveBeenCalledWith(provider.config);
-        expect(provider.config.credentials).toEqual({ type: "profile", profileName: "private" });
+        expect(resolveRegion).toHaveBeenCalledWith({
+            region: undefined,
+            endpointMap: {},
+            credentials: { type: "profile", profileName: "private" },
+        });
         expect(deps.createDiscovery).toHaveBeenCalledWith(expect.objectContaining({ region: "eu-central-1" }));
         expect(deps.createSigner).toHaveBeenCalledWith(expect.objectContaining({ region: "eu-central-1" }));
     });
@@ -395,10 +407,13 @@ describe("SageMaker provider internals", () => {
         expect(sign).toHaveBeenCalledWith({ method: "POST", url: transport.baseUrl, headers: { a: "b" }, body: "" });
     });
 
-    test("construction without internals reads process.env for the region", () => {
+    test("without an env seam the region comes from process.env", async () => {
         vi.stubEnv("AWS_REGION", "ca-central-1");
-        expect(new SageMakerProvider().config.region).toBe("ca-central-1");
-        expect(new SageMakerProvider().config.endpointMap).toEqual({});
+        const provider = new SageMakerProvider(
+            {},
+            { depsLoader: async () => depsResolving("ep-a", "voyage-3"), productMap: PRODUCT_MAP },
+        );
+        expect((await provider.resolve("voyage-3")).baseUrl).toContain("runtime.sagemaker.ca-central-1.");
     });
 
     test("the response handler is bound to the resolved model's family", async () => {

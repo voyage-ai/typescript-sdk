@@ -24,6 +24,9 @@
 import { isProviderResolutionError, ProviderResolutionError } from "../providers.js";
 import type { ResolvedSageMakerConfig } from "./config.js";
 
+/** The part of the configuration the resolver needs; credentials stay out of it. */
+export type ResolverConfig = Pick<ResolvedSageMakerConfig, "region" | "endpointMap">;
+
 /**
  * How long a model that could not be resolved stays unresolved before discovery runs again, so an
  * endpoint deployed later is picked up without a restart.
@@ -52,18 +55,14 @@ export function normalizeName(value: string): string {
 }
 
 export class SageMakerEndpointResolver {
-    private readonly config: ResolvedSageMakerConfig;
+    private readonly config: ResolverConfig;
     private readonly discovery: SageMakerDiscovery;
     private readonly productMap: Readonly<Record<string, string>>;
     private readonly cache: Map<string, string> = new Map();
     private readonly failures: Map<string, { error: ProviderResolutionError; expiresAt: number }> = new Map();
     private readonly inFlight: Map<string, Promise<string>> = new Map();
 
-    constructor(
-        config: ResolvedSageMakerConfig,
-        discovery: SageMakerDiscovery,
-        productMap: Readonly<Record<string, string>>,
-    ) {
+    constructor(config: ResolverConfig, discovery: SageMakerDiscovery, productMap: Readonly<Record<string, string>>) {
         this.config = config;
         this.discovery = discovery;
         this.productMap = productMap;

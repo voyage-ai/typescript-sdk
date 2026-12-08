@@ -26,7 +26,7 @@ export { mapSageMakerError } from "./aws/errors.js";
 export { PRODUCT_MAP } from "./aws/productMap.js";
 export type { SageMakerProviderInternals } from "./aws/provider.js";
 export { SageMakerProvider, sagemakerProvider } from "./aws/provider.js";
-export type { SageMakerDiscovery } from "./aws/resolver.js";
+export type { ResolverConfig, SageMakerDiscovery } from "./aws/resolver.js";
 export { normalizeName, SageMakerEndpointResolver } from "./aws/resolver.js";
 export { sageMakerResponseHandler } from "./aws/responses.js";
 export {
