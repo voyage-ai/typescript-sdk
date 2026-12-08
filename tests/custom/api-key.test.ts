@@ -78,6 +78,25 @@ describe("Voyage API key", () => {
         await new VoyageAIClient({ apiKey: "option-key" }).embed({ model: "voyage-3.5", input: "hi" });
         expect(calls[0]?.authorization).toBe("Bearer option-key");
     });
+
+    test("an empty async apiKey supplier uses the environment key", async () => {
+        vi.stubEnv("VOYAGE_API_KEY", "al-env-key");
+        const calls = stubFetch();
+        const apiKey = vi.fn(async () => "");
+        await new VoyageAIClient({ apiKey }).embed({ model: "voyage-3.5", input: "hi" });
+        expect(calls).toEqual([{ url: "https://ai.mongodb.com/v1/embeddings", authorization: "Bearer al-env-key" }]);
+        expect(apiKey).toHaveBeenCalledOnce();
+    });
+
+    test("an empty supplier and no environment key fail before the request", async () => {
+        vi.stubEnv("VOYAGE_API_KEY", undefined);
+        const calls = stubFetch();
+        const client = new VoyageAIClient({ apiKey: async () => "" });
+        await expect(client.embed({ model: "voyage-3.5", input: "hi" })).rejects.toThrow(
+            BearerAuthProvider.AUTH_CONFIG_ERROR_MESSAGE,
+        );
+        expect(calls).toEqual([]);
+    });
 });
 
 describe("Voyage API key and the provider fallback", () => {
@@ -98,6 +117,16 @@ describe("Voyage API key and the provider fallback", () => {
         await expect(
             new VoyageAIClient({ apiKey: "", provider: decliningProvider }).embed({ model: "voyage-3.5", input: "hi" }),
         ).rejects.toBeInstanceOf(ProviderResolutionError);
+        expect(calls).toEqual([]);
+    });
+
+    test("a supplier returning no key preserves the provider resolution error", async () => {
+        vi.stubEnv("VOYAGE_API_KEY", undefined);
+        const calls = stubFetch();
+        const client = new VoyageAIClient({ apiKey: async () => "", provider: decliningProvider });
+        await expect(client.embed({ model: "voyage-3.5", input: "hi" })).rejects.toBeInstanceOf(
+            ProviderResolutionError,
+        );
         expect(calls).toEqual([]);
     });
 

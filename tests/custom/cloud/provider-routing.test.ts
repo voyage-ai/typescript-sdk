@@ -14,6 +14,7 @@ import {
     type Transport,
     VoyageAIClient,
     VoyageAIError,
+    VoyageAITimeoutError,
 } from "../../../src/extended/index";
 
 const BACKEND = "https://backend.example.com/endpoints/ep-1";
@@ -305,6 +306,48 @@ describe("generated client behavior on provider calls", () => {
 });
 
 describe("resolution failures", () => {
+    test("a pre-aborted request does not start provider resolution", async () => {
+        const provider = servingProvider(["voyage-3"]);
+        const client = new VoyageAIClient({ provider, fetch: recordingFetch() });
+        const controller = new AbortController();
+        controller.abort();
+
+        await expect(
+            client.embed({ model: "voyage-3", input: "hi" }, { abortSignal: controller.signal }),
+        ).rejects.toThrow("The user aborted a request");
+        expect(provider.resolved).toEqual([]);
+    });
+
+    test("abort stops waiting for discovery and prevents a later HTTP request", async () => {
+        const fetch = recordingFetch();
+        const provider = servingProvider(["voyage-3"]);
+        let finish!: (transport: Transport | undefined) => void;
+        const pending = new Promise<Transport | undefined>((resolve) => {
+            finish = resolve;
+        });
+        const client = new VoyageAIClient({ provider: { ...provider, resolve: () => pending }, fetch });
+        const controller = new AbortController();
+        const request = client.embed({ model: "voyage-3", input: "hi" }, { abortSignal: controller.signal });
+
+        controller.abort();
+        await expect(request).rejects.toThrow("The user aborted a request");
+        finish(await provider.resolve("voyage-3"));
+        await pending;
+        expect(fetch.calls).toEqual([]);
+    });
+
+    test("a pending provider resolution consumes the request timeout", async () => {
+        const fetch = recordingFetch();
+        const resolve = vi.fn(() => new Promise<Transport>(() => {}));
+        const client = new VoyageAIClient({ provider: { name: "pending", resolve }, fetch });
+
+        await expect(
+            client.embed({ model: "voyage-3", input: "hi" }, { timeoutInSeconds: 0.02 }),
+        ).rejects.toBeInstanceOf(VoyageAITimeoutError);
+        expect(resolve).toHaveBeenCalledOnce();
+        expect(fetch.calls).toEqual([]);
+    });
+
     test("with a Voyage API key they fall back to the API, warning once per model", async () => {
         const warn = vi.spyOn(process, "emitWarning").mockImplementation(() => {});
         const fetch = recordingFetch();

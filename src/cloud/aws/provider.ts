@@ -133,7 +133,7 @@ export class SageMakerProvider implements Provider {
     private async getResolver(config: ResolvedSageMakerConfig): Promise<SageMakerEndpointResolver> {
         if (this.resolver === undefined) {
             const deps = await this.deps();
-            this.resolver = new SageMakerEndpointResolver(
+            this.resolver ??= new SageMakerEndpointResolver(
                 {
                     region: config.region,
                     endpointMap: config.endpointMap,
@@ -151,7 +151,7 @@ export class SageMakerProvider implements Provider {
             buildHeaders: async (method, url, body, headers) => {
                 if (this.signer === undefined) {
                     const deps = await this.deps();
-                    this.signer = deps.createSigner(config);
+                    this.signer ??= deps.createSigner(config);
                 }
                 return this.signer.sign({ method, url, headers, body: body ?? "" });
             },

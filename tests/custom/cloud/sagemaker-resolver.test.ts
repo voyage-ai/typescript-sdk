@@ -74,6 +74,12 @@ describe("SageMakerEndpointResolver", () => {
         expect(discovery.listCalls).toBe(0);
     });
 
+    test("only an own endpoint map key can override discovery", async () => {
+        const discovery = new FakeDiscovery([]);
+        await expect(resolver(discovery).resolve("constructor")).rejects.toBeInstanceOf(ProviderResolutionError);
+        await expect(resolver(discovery, { constructor: "ep-a" }).resolve("constructor")).resolves.toBe("ep-a");
+    });
+
     test("single discovery candidate by ProductId", async () => {
         const discovery = new FakeDiscovery([
             { name: "ep-a", productId: "prod-lite" },
@@ -144,6 +150,14 @@ describe("SageMakerEndpointResolver", () => {
             { name: "other-ep", productId: "prod-rr25" },
         ]);
         expect(await resolver(discovery).resolve("voyage-multimodal-3")).toBe("mm3-ep");
+    });
+
+    test("zero candidates: tag and name cannot select an endpoint identified as another model", async () => {
+        const discovery = new FakeDiscovery([
+            { name: "voyage-4-lite", productId: "prod-rr25" },
+            { name: "other", productId: "prod-mm35", modelTag: "voyage-4-lite" },
+        ]);
+        await expect(resolver(discovery).resolve("voyage-4-lite")).rejects.toBeInstanceOf(ProviderResolutionError);
     });
 
     test("zero candidates: a conventionally named endpoint reaches a self-built package", async () => {

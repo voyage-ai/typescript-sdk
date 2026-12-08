@@ -377,19 +377,23 @@ describe("SageMaker provider internals", () => {
         const createSigner = vi.fn(() => ({
             sign: async ({ headers }: { headers: Record<string, string> }) => headers,
         }));
-        const createDiscovery = vi.fn((...args: Parameters<AwsDeps["createDiscovery"]>) =>
-            depsResolving("ep-a", "voyage-3").createDiscovery(...args),
-        );
+        const listInServiceEndpointNames = vi.fn(async () => ["ep-a"]);
+        const createDiscovery = vi.fn((...args: Parameters<AwsDeps["createDiscovery"]>) => ({
+            ...depsResolving("ep-a", "voyage-3").createDiscovery(...args),
+            listInServiceEndpointNames,
+        }));
         const depsLoader = vi.fn(async () => ({ createSigner, createDiscovery }));
         const provider = sagemakerProvider({ region: "us-east-1" }, { depsLoader, productMap: PRODUCT_MAP });
 
-        const first = await provider.resolve("voyage-3");
-        const second = await provider.resolve("voyage-3");
-        await first.auth.buildHeaders("POST", first.baseUrl, "{}", {});
-        await second.auth.buildHeaders("POST", second.baseUrl, undefined, {});
+        const [first, second] = await Promise.all([provider.resolve("voyage-3"), provider.resolve("voyage-3")]);
+        await Promise.all([
+            first.auth.buildHeaders("POST", first.baseUrl, "{}", {}),
+            second.auth.buildHeaders("POST", second.baseUrl, undefined, {}),
+        ]);
 
         expect(depsLoader).toHaveBeenCalledTimes(1);
         expect(createDiscovery).toHaveBeenCalledTimes(1);
+        expect(listInServiceEndpointNames).toHaveBeenCalledTimes(1);
         expect(createSigner).toHaveBeenCalledTimes(1);
     });
 

@@ -10,9 +10,10 @@ import { environmentProvider } from "../cloud/env-provider.js";
 import { isProviderResolutionError, type Provider, type Transport } from "../cloud/providers.js";
 import { createTransportFetch } from "../cloud/transport-fetch.js";
 import { HttpResponsePromise } from "../core/fetcher/HttpResponsePromise.js";
-import { unknownRawResponse } from "../core/fetcher/RawResponse.js";
+import { abortRawResponse, unknownRawResponse } from "../core/fetcher/RawResponse.js";
+import { Supplier } from "../core/fetcher/Supplier.js";
 import { mergeHeaders } from "../core/headers.js";
-import { VoyageAIError } from "../errors/index.js";
+import { VoyageAIError, VoyageAITimeoutError } from "../errors/index.js";
 import { isLocalModel, localEmbed } from "../local/index.js";
 import type { TokenizeResult } from "../local/tokenizer.js";
 import { tokenizeTexts } from "../local/tokenizer.js";
@@ -69,19 +70,6 @@ export type VoyageAIClientOptions = GeneratedClient.Options & {
 };
 
 /**
- * The Voyage API key follows the Python SDK (`api_key or default_api_key()`): an empty `apiKey`
- * option counts as not given, so `VOYAGE_API_KEY` applies, and an empty key from either source
- * means there is no key. Integrations such as LlamaIndexTS pass `apiKey: ""` when they have none.
- */
-function withoutEmptyApiKey(options: GeneratedClient.Options): GeneratedClient.Options {
-    if (options.apiKey === "") {
-        const { apiKey: _empty, ...rest } = options;
-        return rest;
-    }
-    return options;
-}
-
-/**
  * Stands in for the Voyage API key on provider calls, so the generated bearer auth never fails
  * for a client that has only cloud credentials. The resulting `Authorization` header is dropped
  * before the request reaches the provider, which signs the request itself.
@@ -95,11 +83,10 @@ export class VoyageAIClient extends GeneratedClient {
     private readonly _warnedModels: Set<string> = new Set();
 
     constructor(options: VoyageAIClientOptions = {}) {
-        const { provider, ...rest } = options;
-        const clientOptions = withoutEmptyApiKey(rest);
+        const { provider, ...clientOptions } = options;
         const metadataHeaders = buildMetadataHeaders();
         super({
-            ...withDefaultBaseUrl(clientOptions),
+            ...clientOptions,
             headers: mergeHeaders(metadataHeaders, clientOptions.headers) as GeneratedClient.Options["headers"],
         });
         this._provider = provider ?? environmentProvider();
@@ -145,9 +132,7 @@ export class VoyageAIClient extends GeneratedClient {
                 localEmbed(request).then((data) => ({ data, rawResponse: unknownRawResponse })),
             );
         }
-        return this.send(request.model, requestOptions, (providerClient, options) =>
-            providerClient ? providerClient.embed(request, options) : super.embed(request, options),
-        );
+        return this.send(request.model, requestOptions, (client, options) => client.embed(request, options));
     }
 
     /**
@@ -158,9 +143,7 @@ export class VoyageAIClient extends GeneratedClient {
         request: VoyageAI.RerankRequest,
         requestOptions?: GeneratedClient.RequestOptions,
     ): HttpResponsePromise<VoyageAI.RerankResponse> {
-        return this.send(request.model, requestOptions, (providerClient, options) =>
-            providerClient ? providerClient.rerank(request, options) : super.rerank(request, options),
-        );
+        return this.send(request.model, requestOptions, (client, options) => client.rerank(request, options));
     }
 
     /**
@@ -170,9 +153,7 @@ export class VoyageAIClient extends GeneratedClient {
         request: VoyageAI.MultimodalEmbedRequest,
         requestOptions?: GeneratedClient.RequestOptions,
     ): HttpResponsePromise<VoyageAI.MultimodalEmbedResponse> {
-        return this.send(request.model, requestOptions, (providerClient, options) =>
-            providerClient ? providerClient.multimodalEmbed(request, options) : super.multimodalEmbed(request, options),
-        );
+        return this.send(request.model, requestOptions, (client, options) => client.multimodalEmbed(request, options));
     }
 
     /**
@@ -201,10 +182,8 @@ export class VoyageAIClient extends GeneratedClient {
             const apiBody = { ...normalizedRequest, inputs: requestInputs };
 
             return HttpResponsePromise.fromPromise(
-                this.send(normalizedRequest.model, requestOptions, (providerClient, options) =>
-                    providerClient
-                        ? providerClient.contextualizedEmbed(apiBody, options)
-                        : super.contextualizedEmbed(apiBody, options),
+                this.send(normalizedRequest.model, requestOptions, (client, options) =>
+                    client.contextualizedEmbed(apiBody, options),
                 )
                     .withRawResponse()
                     .then(({ data, rawResponse }) => ({
@@ -259,47 +238,48 @@ export class VoyageAIClient extends GeneratedClient {
     }
 
     /**
-     * Run one API call on the right generated client: this one (the Voyage API) when there is no
-     * provider or the provider does not serve `model`, otherwise a generated client bound to the
-     * resolved transport. `call` receives `undefined` for the Voyage API path.
+     * Resolve the destination before handing the request to the generated client. Provider
+     * discovery consumes the same timeout budget as the first HTTP attempt.
      */
     private send<T>(
         model: string,
         requestOptions: GeneratedClient.RequestOptions | undefined,
-        call: (
-            providerClient: GeneratedClient | undefined,
-            options: GeneratedClient.RequestOptions,
-        ) => HttpResponsePromise<T>,
+        call: (client: GeneratedClient, options: GeneratedClient.RequestOptions) => HttpResponsePromise<T>,
     ): HttpResponsePromise<T> {
-        return rejectOnThrow(() => {
-            const options = withModelHeader(model, requestOptions);
-            if (this._provider === undefined) {
-                return this.callVoyageApi(call, options);
-            }
-            return HttpResponsePromise.fromPromise(
-                this.resolveTransport(this._provider, model).then((transport) =>
-                    (transport
-                        ? call(this.providerClient(transport), options)
-                        : this.callVoyageApi(call, options)
-                    ).withRawResponse(),
-                ),
-            );
-        });
+        return HttpResponsePromise.fromPromise(
+            (async () => {
+                const options = withModelHeader(model, requestOptions);
+                const provider = this._provider;
+                if (provider === undefined) {
+                    return call(this.voyageApiClient(await this.apiKey()), options).withRawResponse();
+                }
+                const timeout = options.timeoutInSeconds ?? this._options.timeoutInSeconds ?? 60;
+                const start = performance.now();
+                const destination = await waitForProvider(
+                    () => this.resolveDestination(provider, model),
+                    options.abortSignal,
+                    timeout * 1000,
+                );
+                checkAborted(options.abortSignal);
+                const remainingSeconds = timeout - (performance.now() - start) / 1000;
+                if (remainingSeconds <= 0) {
+                    throw discoveryTimeoutError();
+                }
+                if (destination.warning !== undefined) {
+                    this.warnFallbackOnce(model, provider.name, destination.warning);
+                }
+                return call(destination.client, { ...options, timeoutInSeconds: remainingSeconds }).withRawResponse();
+            })(),
+        );
     }
 
-    /**
-     * The Voyage API path. Without a key it fails before sending, with the generated client's own
-     * message, as the Python SDK does; this also covers an empty `VOYAGE_API_KEY`, which the
-     * generated auth would otherwise send as `Bearer `.
-     */
-    private callVoyageApi<T>(
-        call: (providerClient: undefined, options: GeneratedClient.RequestOptions) => HttpResponsePromise<T>,
-        options: GeneratedClient.RequestOptions,
-    ): HttpResponsePromise<T> {
-        if (!this.hasApiKey()) {
+    private voyageApiClient(apiKey: string | undefined): GeneratedClient {
+        if (apiKey === undefined) {
             throw new VoyageAIError({ message: BearerAuthProvider.AUTH_CONFIG_ERROR_MESSAGE });
         }
-        return call(undefined, options);
+        // The same key selects the base URL and authenticates the request, even for rotating suppliers.
+        const { authProvider: _auth, ...options } = this._options;
+        return new GeneratedClient(withDefaultBaseUrl({ ...options, apiKey }));
     }
 
     /**
@@ -307,16 +287,23 @@ export class VoyageAIClient extends GeneratedClient {
      * API (warned once per model) when a Voyage API key is configured, and propagates otherwise —
      * the fallback would fail anyway, and the resolution error explains what went wrong.
      */
-    private async resolveTransport(provider: Provider, model: string): Promise<Transport | undefined> {
+    private async resolveDestination(
+        provider: Provider,
+        model: string,
+    ): Promise<{ client: GeneratedClient; warning?: string }> {
+        let transport: Transport | undefined;
         try {
-            return await provider.resolve(model);
+            transport = await provider.resolve(model);
         } catch (error) {
-            if (isProviderResolutionError(error) && this.hasApiKey()) {
-                this.warnFallbackOnce(model, provider.name, error.message);
-                return undefined;
+            if (isProviderResolutionError(error)) {
+                const apiKey = await this.apiKey();
+                if (apiKey !== undefined) {
+                    return { client: this.voyageApiClient(apiKey), warning: error.message };
+                }
             }
             throw error;
         }
+        return { client: transport ? this.providerClient(transport) : this.voyageApiClient(await this.apiKey()) };
     }
 
     /**
@@ -336,11 +323,10 @@ export class VoyageAIClient extends GeneratedClient {
         });
     }
 
-    /** A non-empty `apiKey` option (or supplier) or `VOYAGE_API_KEY`, as the Python SDK's `if self.api_key`. */
-    private hasApiKey(): boolean {
-        return (
-            Boolean(this._options.apiKey) || (typeof process !== "undefined" && Boolean(process.env?.VOYAGE_API_KEY))
-        );
+    private async apiKey(): Promise<string | undefined> {
+        const supplied = await Supplier.get(this._options.apiKey);
+        const env = typeof process !== "undefined" ? process.env?.VOYAGE_API_KEY : undefined;
+        return supplied || env || undefined;
     }
 
     /** Emit the fallback warning at most once per model (same wording as the Python SDK). */
@@ -354,6 +340,49 @@ export class VoyageAIClient extends GeneratedClient {
             process.emitWarning(message);
         } else {
             console.warn(message);
+        }
+    }
+}
+
+function discoveryTimeoutError(): VoyageAITimeoutError {
+    return new VoyageAITimeoutError("Timeout exceeded while resolving the cloud provider.");
+}
+
+function providerAbortError(): VoyageAIError {
+    return new VoyageAIError({ message: "The user aborted a request", rawResponse: abortRawResponse });
+}
+
+function checkAborted(signal: AbortSignal | undefined): void {
+    if (signal?.aborted) {
+        throw providerAbortError();
+    }
+}
+
+/** Stop waiting for the current caller while allowing shared discovery to serve other callers. */
+async function waitForProvider<T>(
+    run: () => Promise<T>,
+    signal: AbortSignal | undefined,
+    timeoutMs: number,
+): Promise<T> {
+    checkAborted(signal);
+    if (timeoutMs <= 0) {
+        throw discoveryTimeoutError();
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let onAbort: (() => void) | undefined;
+    try {
+        const interrupted = new Promise<never>((_, reject) => {
+            onAbort = () => reject(providerAbortError());
+            signal?.addEventListener("abort", onAbort, { once: true });
+            if (Number.isFinite(timeoutMs)) {
+                timer = setTimeout(() => reject(discoveryTimeoutError()), timeoutMs);
+            }
+        });
+        return await Promise.race([interrupted, run()]);
+    } finally {
+        clearTimeout(timer);
+        if (onAbort !== undefined) {
+            signal?.removeEventListener("abort", onAbort);
         }
     }
 }

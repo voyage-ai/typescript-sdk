@@ -5,7 +5,7 @@
  */
 
 import { inspect } from "node:util";
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import type { AwsDeps } from "../../../src/cloud/aws/awsDeps";
 import { type SageMakerClientOptions, SageMakerVoyageAIClient } from "../../../src/cloud/aws/client";
 import { SageMakerProvider, sagemakerProvider } from "../../../src/cloud/aws/provider";
@@ -43,6 +43,10 @@ function signingDeps(): AwsDeps {
         }),
     };
 }
+
+afterEach(() => {
+    vi.unstubAllEnvs();
+});
 
 describe("SageMakerVoyageAIClient", () => {
     test("splits provider options from the stock client options", async () => {
@@ -95,10 +99,12 @@ describe("SageMakerVoyageAIClient", () => {
     });
 
     test("static credentials cannot be read back, logged or serialized from the client", async () => {
-        const fetchMock = vi.fn(async () => jsonResponse(EMBED_BODY));
+        vi.stubEnv("VOYAGE_API_KEY", undefined);
+        const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => jsonResponse(EMBED_BODY));
         const client = new SageMakerVoyageAIClient(
             {
                 region: "us-east-1",
+                endpointMap: { "voyage-3": "ep-a" },
                 awsAccessKeyId: "AKIA-ID",
                 awsSecretAccessKey: "super-secret-key",
                 awsSessionToken: "session-token-value",
@@ -108,6 +114,10 @@ describe("SageMakerVoyageAIClient", () => {
         );
         // After a call, so the signer, discovery and resolver all exist.
         await client.embed({ model: "voyage-3", input: "hi" });
+        expect(fetchMock).toHaveBeenCalledOnce();
+        const [url, init] = fetchMock.mock.calls[0];
+        expect(url).toBe("https://runtime.sagemaker.us-east-1.amazonaws.com/endpoints/ep-a/invocations");
+        expect(new Headers(init.headers).get("authorization")).toBe("AWS4-HMAC...");
 
         const provider = client.provider as SageMakerProvider & { config?: unknown };
         expect(provider.config).toBeUndefined();

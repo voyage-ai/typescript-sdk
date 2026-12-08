@@ -7,12 +7,11 @@
  * canonical Voyage model name via the product map. The explicit `endpointMap` is an optional
  * override consulted only for models the user listed.
  *
- * Tie-breaks (both for multiple candidates and for zero candidates, per the spec): a
+ * Tie-breaks (among matching candidates, or unidentified endpoints if none match): a
  * `voyageai:model` endpoint tag first, then an endpoint name equal to `normalize(model)`.
  *
- * Endpoints whose ProductId is absent (self-built packages) or unrecognized (not a public
- * Voyage listing) are SKIPPED, never guessed: they are reachable via `endpointMap` or the
- * tag fallback. When a discovery control-plane call is denied by IAM, the discovery raises a
+ * Endpoints whose ProductId is absent or unrecognized can be identified by tag or name.
+ * When a discovery control-plane call is denied by IAM, the discovery raises a
  * `ProviderResolutionError` with kind `authentication` that propagates unchanged.
  *
  * Results are cached per model for `discoveryCacheTtlInSeconds`: a found endpoint, and a resolution
@@ -111,8 +110,10 @@ export class SageMakerEndpointResolver {
     }
 
     private async resolveUncached(model: string): Promise<string> {
-        // T1 — explicit override (exact, non-normalized key match). No AWS call.
-        const override = this.config.endpointMap[model];
+        // Explicit overrides take precedence over discovery.
+        const override = Object.prototype.hasOwnProperty.call(this.config.endpointMap, model)
+            ? this.config.endpointMap[model]
+            : undefined;
         if (override !== undefined) {
             return override;
         }
@@ -122,18 +123,17 @@ export class SageMakerEndpointResolver {
 
         // T2 — discovery (default path). Identify each endpoint by its Marketplace ProductId
         // and map that to a canonical model name; keep the endpoints whose model matches.
-        // Unknown / absent ProductIds are skipped (never guessed).
         const candidates: string[] = [];
+        const unidentified: string[] = [];
         for (const endpointName of allEndpoints) {
             const productId = await this.discovery.getEndpointProductId(endpointName);
-            if (productId === undefined) {
-                continue;
-            }
-            const mapped = this.productMap[productId];
+            const mapped =
+                productId !== undefined && Object.prototype.hasOwnProperty.call(this.productMap, productId)
+                    ? this.productMap[productId]
+                    : undefined;
             if (mapped === undefined) {
-                continue;
-            }
-            if (normalizeName(mapped) === normModel) {
+                unidentified.push(endpointName);
+            } else if (normalizeName(mapped) === normModel) {
                 candidates.push(endpointName);
             }
         }
@@ -142,10 +142,7 @@ export class SageMakerEndpointResolver {
             return candidates[0];
         }
 
-        // Tie-breaks: evaluated over the candidates when there are several, and
-        // over ALL InService endpoints when there is none — a tagged or conventionally named
-        // endpoint is reachable even when ProductId identification cannot see it.
-        const pool = candidates.length > 1 ? candidates : allEndpoints;
+        const pool = candidates.length > 1 ? candidates : unidentified;
         const tagged = await this.filterByModelTag(pool, normModel);
         if (tagged.length === 1) {
             return tagged[0];
