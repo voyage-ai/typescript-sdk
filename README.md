@@ -12,6 +12,7 @@ The Voyage TypeScript library provides convenient access to the Voyage APIs from
 - [Reference](#reference)
 - [Batch Request](#batch-request)
 - [Usage](#usage)
+- [AWS SageMaker](#aws-sagemaker)
 - [Request and Response Types](#request-and-response-types)
 - [Exception Handling](#exception-handling)
 - [Advanced](#advanced)
@@ -67,6 +68,40 @@ await client.embed({
     model: "model"
 });
 ```
+
+## AWS SageMaker
+
+The SageMaker provider runs in Node.js. Install its AWS dependencies alongside `voyageai`
+and use a Node.js release supported by the installed AWS SDK version. For example, AWS SDK
+for JavaScript v3 version 3.1186.0 requires Node.js 20 or later.
+
+```sh
+npm install @aws-sdk/client-sagemaker @aws-sdk/credential-providers @smithy/signature-v4 @smithy/protocol-http @aws-crypto/sha256-js
+```
+
+Set `VOYAGE_CLOUD_PROVIDER=aws` to route requests from `VoyageAIClient` to SageMaker, including
+requests from integrations that construct the client themselves. Set `AWS_REGION` or
+`AWS_DEFAULT_REGION`, or configure the region in your AWS profile. The provider uses the AWS
+credential chain and discovers in-service endpoints. Discovery uses
+`sagemaker:ListEndpoints`, `DescribeEndpoint`, `DescribeEndpointConfig`, `DescribeModel`,
+`DescribeModelPackage`, and `ListTags`. Inference uses `sagemaker:InvokeEndpoint`.
+
+For applications that configure the provider in code, `endpointMap` lets you invoke a known
+endpoint with only `sagemaker:InvokeEndpoint` permission for that model.
+
+```typescript
+import { SageMakerVoyageAIClient } from "voyageai";
+
+const client = new SageMakerVoyageAIClient({
+    region: "us-east-1",
+    endpointMap: { "voyage-3.5": "my-voyage-endpoint" },
+});
+await client.embed({ model: "voyage-3.5", input: "hello" });
+```
+
+With a non-empty Voyage API key configured, a provider resolution error, including an AWS
+discovery permission error, can send the input to the hosted Voyage API. For SageMaker-only
+routing, leave the `apiKey` option and `VOYAGE_API_KEY` unset.
 
 ## Request and Response Types
 
