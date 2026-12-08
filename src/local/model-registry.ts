@@ -78,17 +78,34 @@ export function validateDimension(config: LocalModelConfig, dimension?: number):
     return dimension;
 }
 
+/** A request that is valid for the hosted API but that a local model cannot do (the Python SDK's `NotImplementedError`). */
+export class NotImplementedError extends Error {
+    constructor(message: string) {
+        super(message);
+        this.name = "NotImplementedError";
+        Object.setPrototypeOf(this, NotImplementedError.prototype);
+    }
+}
+
+/**
+ * Reject `int8` / `uint8`: the hosted API quantizes them with fixed calibration ranges that local models
+ * do not have. Same condition and message as the Python SDK (`NotImplementedError`).
+ */
+export function assertQuantizationSupported(precision?: string): void {
+    if (precision === "int8" || precision === "uint8") {
+        throw new NotImplementedError(
+            `outputDtype='${precision}' is not supported for local models. ` +
+                "int8/uint8 quantization requires fixed calibration ranges to match " +
+                "the hosted API; use 'float'/'float32' or 'binary'/'ubinary'."
+        );
+    }
+}
+
 export function validatePrecision(config: LocalModelConfig, precision?: string): string | undefined {
     if (precision == null) {
         return undefined;
     }
-    if (precision === "int8" || precision === "uint8") {
-        throw new Error(
-            `outputDtype '${precision}' is not supported for local models: ` +
-                "int8/uint8 quantization needs fixed calibration ranges to match the hosted API. " +
-                `Use one of: ${config.supportedPrecisions.join(", ")}.`
-        );
-    }
+    assertQuantizationSupported(precision);
     if (!config.supportedPrecisions.includes(precision)) {
         throw new Error(
             `Invalid outputDtype '${precision}'. ` +
