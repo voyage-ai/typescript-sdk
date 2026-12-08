@@ -39,6 +39,14 @@ export interface ContextualizedEmbedResult {
     rawResponse: VoyageAI.ContextualizedEmbedResponse;
 }
 
+/**
+ * What `contextualizedEmbed()` resolves to: the wrapped result (`results`, `totalTokens`, ...)
+ * plus every field of the generated API response (`data`, `usage`, `model`, ...).
+ * Being a superset of `VoyageAI.ContextualizedEmbedResponse` keeps the override assignable to the
+ * generated client's method, which the emitted `.d.ts` needs to typecheck with `skipLibCheck: false`.
+ */
+export type ContextualizedEmbedResponseWithResult = ContextualizedEmbedResult & VoyageAI.ContextualizedEmbedResponse;
+
 export class VoyageAIClient extends GeneratedClient {
     private readonly _wrappers: ClientMetadataEntry[] = [];
 
@@ -116,25 +124,33 @@ export class VoyageAIClient extends GeneratedClient {
      * @param request - Embed request with optional `chunkFn` for client-side chunking.
      * @param requestOptions - Request-specific configuration.
      */
-    // @ts-expect-error Return type narrowed from HttpResponsePromise to wrapped result
-    public async contextualizedEmbed(
+    public contextualizedEmbed(
         request: ContextualizedEmbedOptions,
         requestOptions?: GeneratedClient.RequestOptions,
-    ): Promise<ContextualizedEmbedResult> {
-        const { chunkFn, ...apiRequest } = request;
-        const normalizedRequest = validateAndNormalizeContextualizedInputs(apiRequest, chunkFn);
+    ): HttpResponsePromise<ContextualizedEmbedResponseWithResult> {
+        return rejectOnThrow(() => {
+            const { chunkFn, ...apiRequest } = request;
+            const normalizedRequest = validateAndNormalizeContextualizedInputs(apiRequest, chunkFn);
 
-        const requestInputs = chunkFn
-            ? applyChunking(normalizedRequest.inputs as string[][], chunkFn)
-            : normalizedRequest.inputs;
+            const requestInputs = chunkFn
+                ? applyChunking(normalizedRequest.inputs as string[][], chunkFn)
+                : normalizedRequest.inputs;
 
-        const response = await super.contextualizedEmbed(
-            { ...normalizedRequest, inputs: requestInputs },
-            withModelHeader(normalizedRequest.model, requestOptions),
-        );
+            const clientChunkTexts = chunkFn ? (requestInputs as string[][]) : undefined;
 
-        const clientChunkTexts = chunkFn ? (requestInputs as string[][]) : undefined;
-        return buildContextualizedResult(response, clientChunkTexts);
+            return HttpResponsePromise.fromPromise(
+                super
+                    .contextualizedEmbed(
+                        { ...normalizedRequest, inputs: requestInputs },
+                        withModelHeader(normalizedRequest.model, requestOptions),
+                    )
+                    .withRawResponse()
+                    .then(({ data, rawResponse }) => ({
+                        data: { ...data, ...buildContextualizedResult(data, clientChunkTexts) },
+                        rawResponse,
+                    })),
+            );
+        });
     }
 
     /**
