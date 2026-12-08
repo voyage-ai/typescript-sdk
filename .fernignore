@@ -13,3 +13,9 @@ biome.json
 .fern/replay.lock
 .fern/replay.yml
 .gitattributes
+.github/workflows/draft-release.yml
+.github/release.yml
+pnpm-lock.yaml
+.github/workflows/changelog.yml
+.github/scripts/changelog.mjs
+CHANGELOG.md

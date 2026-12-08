@@ -20,6 +20,7 @@ export type {
     ChunkFn,
     ContextualizedEmbeddingsResultItem,
     ContextualizedEmbedOptions,
+    ContextualizedEmbedResponseWithResult,
     ContextualizedEmbedResult,
     VoyageAIClientOptions,
 } from "./ExtendedClient.js";
