@@ -26,12 +26,16 @@ describe("parseSageMakerOptions", () => {
 
     test("without a region in the options or the environment, the AWS profile decides later", () => {
         expect(parseSageMakerOptions({}, {}).region).toBeUndefined();
-        expect(parseSageMakerOptions({ region: " " }, { AWS_REGION: "" }).region).toBeUndefined();
     });
 
-    test("a blank AWS_REGION does not hide AWS_DEFAULT_REGION", () => {
-        const config = parseSageMakerOptions({}, { AWS_REGION: "", AWS_DEFAULT_REGION: "ap-south-1" });
-        expect(config.region).toBe("ap-south-1");
+    test.each([
+        ["The `region` option", { region: "" }, { AWS_REGION: "us-east-1" }],
+        ["AWS_REGION", {}, { AWS_REGION: " ", AWS_DEFAULT_REGION: "us-east-1" }],
+        ["AWS_DEFAULT_REGION", {}, { AWS_DEFAULT_REGION: "" }],
+    ])("%s set but empty is an error, never a reason to use another region", (name, options, env) => {
+        expect(() => parseSageMakerOptions(options, env)).toThrow(
+            `SageMaker: ${name} is set but empty. Set it to an AWS region (such as us-east-1) or unset it.`,
+        );
     });
 
     test("unknown key throws", () => {

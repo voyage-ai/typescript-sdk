@@ -5,8 +5,8 @@
  * `sagemakerProvider` are parsed exactly once, when the provider is built, into a frozen
  * `SageMakerConfig`. Option validation errors are raised there, never at first call.
  *
- * The region comes from the `region` option, else `AWS_REGION` / `AWS_DEFAULT_REGION`. When none
- * is set, it is left to the AWS SDK on the first SageMaker request, which reads the `region` of
+ * The region comes from the `region` option, else `AWS_REGION` / `AWS_DEFAULT_REGION`; one that is
+ * set but empty is an error at construction. When none is set, it is left to the AWS SDK on the first SageMaker request, which reads the `region` of
  * the AWS profile (`profileName`, else `AWS_PROFILE`, else `default`) from `~/.aws/config`; a
  * region found nowhere fails that request. Credential *resolution* (finding the actual keys) is
  * likewise deferred to the first SageMaker request.
@@ -74,11 +74,30 @@ export const MISSING_REGION_MESSAGE: string =
     "SageMaker requires a region. Set `region` in the SageMaker options, the AWS_REGION / " +
     "AWS_DEFAULT_REGION environment variable, or `region` in the AWS profile (~/.aws/config).";
 
-/** The first non-blank of the `region` option, `AWS_REGION` and `AWS_DEFAULT_REGION`. */
+/**
+ * The first of the `region` option, `AWS_REGION` and `AWS_DEFAULT_REGION` that is set. One that is
+ * set but blank is an error, not a reason to use the next source: the region decides where requests
+ * and their data go, so it must never be swapped silently. (The AWS SDK rejects an empty
+ * `AWS_REGION` as well.)
+ */
 function configuredRegion(region: string | undefined, env: EnvLike): string | undefined {
-    return [region, env.AWS_REGION, env.AWS_DEFAULT_REGION].find(
-        (value): value is string => value != null && value.trim().length > 0,
-    );
+    const sources: ReadonlyArray<readonly [string, string | undefined]> = [
+        ["The `region` option", region],
+        ["AWS_REGION", env.AWS_REGION],
+        ["AWS_DEFAULT_REGION", env.AWS_DEFAULT_REGION],
+    ];
+    for (const [name, value] of sources) {
+        if (value == null) {
+            continue;
+        }
+        if (value.trim().length === 0) {
+            throw new Error(
+                `SageMaker: ${name} is set but empty. Set it to an AWS region (such as us-east-1) or unset it.`,
+            );
+        }
+        return value;
+    }
+    return undefined;
 }
 
 function buildCredentialSource(options: SageMakerOptions): SageMakerCredentialSource {
