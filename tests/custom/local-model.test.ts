@@ -6,12 +6,14 @@
  */
 
 import {
-    isLocalModel,
+    assertQuantizationSupported,
     getModelConfig,
     getPromptForInputType,
+    isLocalModel,
+    NotImplementedError,
+    SUPPORTED_MODELS,
     validateDimension,
     validatePrecision,
-    SUPPORTED_MODELS,
 } from "../../src/local/model-registry";
 
 describe("Local Model Registry", () => {
@@ -68,9 +70,27 @@ describe("Precision Validation", () => {
         }
     });
 
-    test("rejects int8 and uint8 with an explanation (no calibration ranges locally)", () => {
-        expect(() => validatePrecision(config, "int8")).toThrow("not supported for local models");
-        expect(() => validatePrecision(config, "uint8")).toThrow("calibration ranges");
+    test("rejects int8 and uint8 with a NotImplementedError, like the Python SDK", () => {
+        expect(() => validatePrecision(config, "int8")).toThrow(NotImplementedError);
+        expect(() => validatePrecision(config, "uint8")).toThrow(NotImplementedError);
+        // Python SDK message, with the camelCase parameter name
+        expect(() => validatePrecision(config, "int8")).toThrow(
+            "outputDtype='int8' is not supported for local models. " +
+                "int8/uint8 quantization requires fixed calibration ranges to match " +
+                "the hosted API; use 'float'/'float32' or 'binary'/'ubinary'."
+        );
+        try {
+            validatePrecision(config, "uint8");
+        } catch (error) {
+            expect(error).toBeInstanceOf(Error);
+            expect((error as Error).name).toBe("NotImplementedError");
+        }
+    });
+
+    test("int8 is rejected before an invalid dimension is reported", () => {
+        expect(() => assertQuantizationSupported("int8")).toThrow(NotImplementedError);
+        expect(() => assertQuantizationSupported("binary")).not.toThrow();
+        expect(() => assertQuantizationSupported(undefined)).not.toThrow();
     });
 
     test("rejects unsupported precisions", () => {

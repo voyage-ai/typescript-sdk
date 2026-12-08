@@ -8,7 +8,7 @@ export { VoyageAIEnvironment } from "../environments.js";
 export * from "../errors/index.js";
 export * from "../exports.js";
 // Export local utilities for advanced use cases
-export { isLocalModel, localEmbed } from "../local/index.js";
+export { isLocalModel, localEmbed, NotImplementedError } from "../local/index.js";
 export type { TokenizeResult } from "../local/tokenizer.js";
 export * as serialization from "../serialization/index.js";
 export { getDefaultBaseUrl, MONGODB_ATLAS_BASE_URL, VOYAGE_API_BASE_URL } from "./base-url.js";

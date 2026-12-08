@@ -1,3 +1,4 @@
+import { NotImplementedError } from "../../src/local/model-registry";
 import { applyOutputDtype, packSignBits, toBase64 } from "../../src/local/quantize";
 
 // Gracefully skip the model-backed suite if node-llama-cpp is not installed
@@ -109,7 +110,9 @@ describeIfNodeLlamaCpp("voyage-4-nano output formats", () => {
     }, 120000);
 
     test("int8 and uint8 are rejected instead of returning floats", async () => {
-        await expect(embed({ outputDtype: "int8" })).rejects.toThrow("not supported for local models");
+        await expect(embed({ outputDtype: "int8" })).rejects.toThrow(NotImplementedError);
         await expect(embed({ outputDtype: "uint8" })).rejects.toThrow("not supported for local models");
+        // before the dimension check, like the Python SDK
+        await expect(embed({ outputDtype: "int8", outputDimension: 100 })).rejects.toThrow(NotImplementedError);
     }, 120000);
 });

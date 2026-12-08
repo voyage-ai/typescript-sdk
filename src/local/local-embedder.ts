@@ -6,6 +6,7 @@
 import type * as VoyageAI from "../api/index.js";
 import {
     getModelConfig,
+    assertQuantizationSupported,
     getPromptForInputType,
     type LocalModelConfig,
     validateDimension,
@@ -99,6 +100,8 @@ function normalize(vec: number[]): number[] {
 
 export async function localEmbed(request: VoyageAI.EmbedRequest): Promise<VoyageAI.EmbedResponse> {
     const config = getModelConfig(request.model);
+    // Like the Python SDK, reject int8/uint8 before anything else is validated.
+    assertQuantizationSupported(request.outputDtype);
     const dimension = validateDimension(config, request.outputDimension);
     validatePrecision(config, request.outputDtype);
     validateEncodingFormat(request.encodingFormat);
