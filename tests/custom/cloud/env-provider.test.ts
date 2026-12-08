@@ -60,6 +60,7 @@ describe("providerFromEnv", () => {
             region: "eu-west-1",
             endpointMap: {},
             credentials: { type: "default" },
+            discoveryCacheTtlInSeconds: 300,
         });
     });
 

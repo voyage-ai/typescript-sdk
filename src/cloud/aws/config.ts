@@ -34,7 +34,19 @@ export interface SageMakerOptions {
     awsSessionToken?: string;
     /** Named AWS profile. Mutually exclusive with explicit keys. */
     profileName?: string;
+    /**
+     * How long, in seconds, the endpoint discovery found for a model is reused before discovery
+     * runs again: both a found endpoint and a model with no usable endpoint (served by the API
+     * fallback, if a Voyage API key is set). Shorter picks up deployed, replaced or deleted
+     * endpoints sooner; longer makes fewer SageMaker control-plane calls. `0` disables the cache,
+     * `Infinity` keeps results for the life of the provider. Defaults to
+     * {@link DEFAULT_DISCOVERY_CACHE_TTL_IN_SECONDS}. `endpointMap` entries need no discovery.
+     */
+    discoveryCacheTtlInSeconds?: number;
 }
+
+/** Default of {@link SageMakerOptions.discoveryCacheTtlInSeconds}: five minutes. */
+export const DEFAULT_DISCOVERY_CACHE_TTL_IN_SECONDS = 300;
 
 /** How credentials should be sourced when the AWS session is built. */
 export type SageMakerCredentialSource =
@@ -53,6 +65,7 @@ export interface SageMakerConfig {
     readonly region: string | undefined;
     readonly endpointMap: Readonly<Record<string, string>>;
     readonly credentials: SageMakerCredentialSource;
+    readonly discoveryCacheTtlInSeconds: number;
 }
 
 /** A {@link SageMakerConfig} whose region has been resolved, as the signer and discovery need it. */
@@ -65,6 +78,7 @@ const ALLOWED_KEYS: readonly string[] = [
     "awsSecretAccessKey",
     "awsSessionToken",
     "profileName",
+    "discoveryCacheTtlInSeconds",
 ];
 
 type EnvLike = Record<string, string | undefined>;
@@ -152,6 +166,19 @@ export function parseSageMakerOptions(
     const region = configuredRegion(options.region, env);
     const credentials = buildCredentialSource(options);
     const endpointMap: Record<string, string> = { ...(options.endpointMap ?? {}) };
+    const discoveryCacheTtlInSeconds = parseCacheTtl(options.discoveryCacheTtlInSeconds);
 
-    return Object.freeze({ region, endpointMap: Object.freeze(endpointMap), credentials });
+    return Object.freeze({ region, endpointMap: Object.freeze(endpointMap), credentials, discoveryCacheTtlInSeconds });
+}
+
+function parseCacheTtl(value: number | undefined): number {
+    if (value === undefined) {
+        return DEFAULT_DISCOVERY_CACHE_TTL_IN_SECONDS;
+    }
+    if (typeof value !== "number" || Number.isNaN(value) || value < 0) {
+        throw new Error(
+            `SageMaker: discoveryCacheTtlInSeconds must be a number of seconds, 0 or more (got ${JSON.stringify(value)}).`,
+        );
+    }
+    return value;
 }

@@ -15,23 +15,24 @@
  * tag fallback. When a discovery control-plane call is denied by IAM, the discovery raises a
  * `ProviderResolutionError` with kind `authentication` that propagates unchanged.
  *
- * Results are cached per model: an endpoint for the life of the resolver, a resolution error for
- * {@link FAILED_RESOLUTION_TTL_MS}. Without the second, every request for a model that has no
- * endpoint (served by the API fallback) would re-run `ListEndpoints` and the `Describe*` chain.
- * Other errors (throttling, network) are not cached.
+ * Results are cached per model for `discoveryCacheTtlInSeconds`: a found endpoint, and a resolution
+ * error (no endpoint, ambiguous, missing discovery permissions) alike. Without the second, every
+ * request for a model that has no endpoint (served by the API fallback) would re-run
+ * `ListEndpoints` and the `Describe*` chain; with the first expiring, a replaced or deleted endpoint
+ * is noticed without a restart. Other errors (throttling, network) are not cached.
  */
 
 import { isProviderResolutionError, ProviderResolutionError } from "../providers.js";
 import type { ResolvedSageMakerConfig } from "./config.js";
 
 /** The part of the configuration the resolver needs; credentials stay out of it. */
-export type ResolverConfig = Pick<ResolvedSageMakerConfig, "region" | "endpointMap">;
+export type ResolverConfig = Pick<ResolvedSageMakerConfig, "region" | "endpointMap" | "discoveryCacheTtlInSeconds">;
 
-/**
- * How long a model that could not be resolved stays unresolved before discovery runs again, so an
- * endpoint deployed later is picked up without a restart.
- */
-export const FAILED_RESOLUTION_TTL_MS = 60_000;
+/** A cached resolution: the endpoint found, or the error, until `expiresAt` (epoch ms). */
+type CachedResolution = { readonly expiresAt: number } & (
+    | { readonly endpoint: string }
+    | { readonly error: ProviderResolutionError }
+);
 
 /** Discovery primitives, mirroring the underlying AWS SageMaker control-plane calls. */
 export interface SageMakerDiscovery {
@@ -58,8 +59,7 @@ export class SageMakerEndpointResolver {
     private readonly config: ResolverConfig;
     private readonly discovery: SageMakerDiscovery;
     private readonly productMap: Readonly<Record<string, string>>;
-    private readonly cache: Map<string, string> = new Map();
-    private readonly failures: Map<string, { error: ProviderResolutionError; expiresAt: number }> = new Map();
+    private readonly cache: Map<string, CachedResolution> = new Map();
     private readonly inFlight: Map<string, Promise<string>> = new Map();
 
     constructor(config: ResolverConfig, discovery: SageMakerDiscovery, productMap: Readonly<Record<string, string>>) {
@@ -72,14 +72,13 @@ export class SageMakerEndpointResolver {
     public async resolve(model: string): Promise<string> {
         const cached = this.cache.get(model);
         if (cached !== undefined) {
-            return cached;
-        }
-        const failure = this.failures.get(model);
-        if (failure !== undefined) {
-            if (Date.now() < failure.expiresAt) {
-                throw failure.error;
+            if (Date.now() < cached.expiresAt) {
+                if ("error" in cached) {
+                    throw cached.error;
+                }
+                return cached.endpoint;
             }
-            this.failures.delete(model);
+            this.cache.delete(model);
         }
         // Dedupe concurrent resolves of the same model (async equivalent of the Python
         // resolver's per-instance lock) so the inventory is fetched once.
@@ -90,12 +89,12 @@ export class SageMakerEndpointResolver {
         const promise = this.resolveUncached(model)
             .then(
                 (endpoint) => {
-                    this.cache.set(model, endpoint);
+                    this.cache.set(model, { endpoint, expiresAt: this.expiresAt() });
                     return endpoint;
                 },
                 (error: unknown) => {
                     if (isProviderResolutionError(error)) {
-                        this.failures.set(model, { error, expiresAt: Date.now() + FAILED_RESOLUTION_TTL_MS });
+                        this.cache.set(model, { error, expiresAt: this.expiresAt() });
                     }
                     throw error;
                 },
@@ -105,6 +104,10 @@ export class SageMakerEndpointResolver {
             });
         this.inFlight.set(model, promise);
         return promise;
+    }
+
+    private expiresAt(): number {
+        return Date.now() + this.config.discoveryCacheTtlInSeconds * 1000;
     }
 
     private async resolveUncached(model: string): Promise<string> {

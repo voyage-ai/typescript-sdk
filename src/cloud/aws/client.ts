@@ -36,12 +36,21 @@ export class SageMakerVoyageAIClient extends VoyageAIClient {
             awsSecretAccessKey,
             awsSessionToken,
             profileName,
+            discoveryCacheTtlInSeconds,
             ...clientOptions
         } = options;
         super({
             ...clientOptions,
             provider: sagemakerProvider(
-                { region, endpointMap, awsAccessKeyId, awsSecretAccessKey, awsSessionToken, profileName },
+                {
+                    region,
+                    endpointMap,
+                    awsAccessKeyId,
+                    awsSecretAccessKey,
+                    awsSessionToken,
+                    profileName,
+                    discoveryCacheTtlInSeconds,
+                },
                 internals,
             ),
         });

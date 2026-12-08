@@ -53,6 +53,7 @@ describe("SageMakerVoyageAIClient", () => {
             {
                 region: "eu-west-1",
                 endpointMap: { "voyage-3": "ep-a" },
+                discoveryCacheTtlInSeconds: 30,
                 awsAccessKeyId: "AKIA",
                 awsSecretAccessKey: "secret",
                 apiKey: "key",
@@ -71,6 +72,7 @@ describe("SageMakerVoyageAIClient", () => {
             region: "eu-west-1",
             endpointMap: { "voyage-3": "ep-a" },
             credentials: expect.objectContaining({ type: "static", accessKeyId: "AKIA", secretAccessKey: "secret" }),
+            discoveryCacheTtlInSeconds: 30,
         });
 
         const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];

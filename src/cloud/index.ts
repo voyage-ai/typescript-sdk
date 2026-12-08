@@ -21,7 +21,7 @@ export type {
     SageMakerCredentialSource,
     SageMakerOptions,
 } from "./aws/config.js";
-export { parseSageMakerOptions } from "./aws/config.js";
+export { DEFAULT_DISCOVERY_CACHE_TTL_IN_SECONDS, parseSageMakerOptions } from "./aws/config.js";
 export { mapSageMakerError } from "./aws/errors.js";
 export { PRODUCT_MAP } from "./aws/productMap.js";
 export type { SageMakerProviderInternals } from "./aws/provider.js";

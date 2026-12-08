@@ -134,7 +134,11 @@ export class SageMakerProvider implements Provider {
         if (this.resolver === undefined) {
             const deps = await this.deps();
             this.resolver = new SageMakerEndpointResolver(
-                { region: config.region, endpointMap: config.endpointMap },
+                {
+                    region: config.region,
+                    endpointMap: config.endpointMap,
+                    discoveryCacheTtlInSeconds: config.discoveryCacheTtlInSeconds,
+                },
                 deps.createDiscovery(config),
                 this.productMap,
             );

@@ -4,17 +4,22 @@
  * propagation, and caching. Uses a fake discovery so there is no AWS dependency or network.
  */
 
-import type { ResolvedSageMakerConfig } from "../../../src/cloud/aws/config";
+import { DEFAULT_DISCOVERY_CACHE_TTL_IN_SECONDS } from "../../../src/cloud/aws/config";
 import {
-    FAILED_RESOLUTION_TTL_MS,
     normalizeName,
+    type ResolverConfig,
     type SageMakerDiscovery,
     SageMakerEndpointResolver,
 } from "../../../src/cloud/aws/resolver";
 import { ProviderResolutionError } from "../../../src/cloud/providers";
 
-function config(endpointMap: Record<string, string> = {}): ResolvedSageMakerConfig {
-    return { region: "us-east-1", endpointMap, credentials: { type: "default" } };
+const TTL_MS = DEFAULT_DISCOVERY_CACHE_TTL_IN_SECONDS * 1000;
+
+function config(
+    endpointMap: Record<string, string> = {},
+    discoveryCacheTtlInSeconds = DEFAULT_DISCOVERY_CACHE_TTL_IN_SECONDS,
+): ResolverConfig {
+    return { region: "us-east-1", endpointMap, discoveryCacheTtlInSeconds };
 }
 
 // Fake product map keyed off the same shape as the real one: ProductId -> model name.
@@ -47,8 +52,12 @@ class FakeDiscovery implements SageMakerDiscovery {
     }
 }
 
-function resolver(discovery: SageMakerDiscovery, endpointMap: Record<string, string> = {}): SageMakerEndpointResolver {
-    return new SageMakerEndpointResolver(config(endpointMap), discovery, PRODUCT_MAP);
+function resolver(
+    discovery: SageMakerDiscovery,
+    endpointMap: Record<string, string> = {},
+    discoveryCacheTtlInSeconds?: number,
+): SageMakerEndpointResolver {
+    return new SageMakerEndpointResolver(config(endpointMap, discoveryCacheTtlInSeconds), discovery, PRODUCT_MAP);
 }
 
 describe("normalizeName", () => {
@@ -163,12 +172,56 @@ describe("SageMakerEndpointResolver", () => {
         expect(error?.kind).toBe("authentication");
     });
 
-    test("result is cached; discovery runs once", async () => {
-        const discovery = new FakeDiscovery([{ name: "ep-a", productId: "prod-lite" }]);
-        const r = resolver(discovery);
-        expect(await r.resolve("voyage-4-lite")).toBe("ep-a");
-        expect(await r.resolve("voyage-4-lite")).toBe("ep-a");
-        expect(discovery.listCalls).toBe(1);
+    describe("found endpoints", () => {
+        beforeEach(() => {
+            vi.useFakeTimers();
+        });
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        test("are reused for the TTL, then discovery runs again and sees a replaced endpoint", async () => {
+            const endpoints: FakeEndpoint[] = [{ name: "ep-a", productId: "prod-lite" }];
+            const discovery = new FakeDiscovery(endpoints);
+            const r = resolver(discovery);
+            expect(await r.resolve("voyage-4-lite")).toBe("ep-a");
+            vi.advanceTimersByTime(TTL_MS - 1);
+            expect(await r.resolve("voyage-4-lite")).toBe("ep-a");
+            expect(discovery.listCalls).toBe(1);
+
+            endpoints.splice(0, 1, { name: "ep-b", productId: "prod-lite" });
+            vi.advanceTimersByTime(1);
+            expect(await r.resolve("voyage-4-lite")).toBe("ep-b");
+            expect(discovery.listCalls).toBe(2);
+        });
+
+        test("follow a custom TTL", async () => {
+            const discovery = new FakeDiscovery([{ name: "ep-a", productId: "prod-lite" }]);
+            const r = resolver(discovery, {}, 10);
+            await r.resolve("voyage-4-lite");
+            vi.advanceTimersByTime(9_999);
+            await r.resolve("voyage-4-lite");
+            vi.advanceTimersByTime(1);
+            await r.resolve("voyage-4-lite");
+            expect(discovery.listCalls).toBe(2);
+        });
+
+        test("are not cached with a TTL of 0", async () => {
+            const discovery = new FakeDiscovery([{ name: "ep-a", productId: "prod-lite" }]);
+            const r = resolver(discovery, {}, 0);
+            await r.resolve("voyage-4-lite");
+            await r.resolve("voyage-4-lite");
+            expect(discovery.listCalls).toBe(2);
+        });
+
+        test("are kept for the life of the resolver with a TTL of Infinity", async () => {
+            const discovery = new FakeDiscovery([{ name: "ep-a", productId: "prod-lite" }]);
+            const r = resolver(discovery, {}, Number.POSITIVE_INFINITY);
+            await r.resolve("voyage-4-lite");
+            vi.advanceTimersByTime(365 * 24 * 3600 * 1000);
+            await r.resolve("voyage-4-lite");
+            expect(discovery.listCalls).toBe(1);
+        });
     });
 
     describe("failed resolutions", () => {
@@ -185,7 +238,7 @@ describe("SageMakerEndpointResolver", () => {
             const r = resolver(discovery);
 
             await expect(r.resolve("voyage-4-lite")).rejects.toThrow(/No SageMaker endpoint found/);
-            vi.advanceTimersByTime(FAILED_RESOLUTION_TTL_MS - 1);
+            vi.advanceTimersByTime(TTL_MS - 1);
             await expect(r.resolve("voyage-4-lite")).rejects.toThrow(/No SageMaker endpoint found/);
             expect(discovery.listCalls).toBe(1);
 

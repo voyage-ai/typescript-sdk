@@ -38,6 +38,22 @@ describe("parseSageMakerOptions", () => {
         );
     });
 
+    test("discoveryCacheTtlInSeconds defaults to five minutes and accepts 0 and Infinity", () => {
+        expect(parseSageMakerOptions({ region: "us-east-1" }, {}).discoveryCacheTtlInSeconds).toBe(300);
+        for (const ttl of [0, 30, Number.POSITIVE_INFINITY]) {
+            expect(
+                parseSageMakerOptions({ region: "us-east-1", discoveryCacheTtlInSeconds: ttl }, {})
+                    .discoveryCacheTtlInSeconds,
+            ).toBe(ttl);
+        }
+    });
+
+    test.each([-1, Number.NaN, "60"])("discoveryCacheTtlInSeconds rejects %s", (ttl) => {
+        expect(() =>
+            parseSageMakerOptions({ region: "us-east-1", discoveryCacheTtlInSeconds: ttl as number }, {}),
+        ).toThrow(/discoveryCacheTtlInSeconds must be a number of seconds, 0 or more/);
+    });
+
     test("unknown key throws", () => {
         // @ts-expect-error intentionally invalid key
         expect(() => parseSageMakerOptions({ region: "us-east-1", bogus: 1 }, {})).toThrow(/unknown option/);

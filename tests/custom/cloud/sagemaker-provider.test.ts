@@ -126,6 +126,7 @@ describe("SageMaker provider activation", () => {
             region: "eu-west-1",
             endpointMap: {},
             credentials: { type: "default" },
+            discoveryCacheTtlInSeconds: 300,
         });
     });
 });
@@ -321,6 +322,7 @@ describe("SageMaker region from the AWS profile", () => {
             region: undefined,
             endpointMap: {},
             credentials: { type: "profile", profileName: "private" },
+            discoveryCacheTtlInSeconds: 300,
         });
         expect(deps.createDiscovery).toHaveBeenCalledWith(expect.objectContaining({ region: "eu-central-1" }));
         expect(deps.createSigner).toHaveBeenCalledWith(expect.objectContaining({ region: "eu-central-1" }));
