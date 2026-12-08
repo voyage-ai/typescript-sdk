@@ -4,6 +4,7 @@
  */
 
 import type * as VoyageAI from "../api/index.js";
+import { BearerAuthProvider } from "../auth/BearerAuthProvider.js";
 import { VoyageAIClient as GeneratedClient } from "../Client.js";
 import { environmentProvider } from "../cloud/env-provider.js";
 import { isProviderResolutionError, type Provider, type Transport } from "../cloud/providers.js";
@@ -11,6 +12,7 @@ import { createTransportFetch } from "../cloud/transport-fetch.js";
 import { HttpResponsePromise } from "../core/fetcher/HttpResponsePromise.js";
 import { unknownRawResponse } from "../core/fetcher/RawResponse.js";
 import { mergeHeaders } from "../core/headers.js";
+import { VoyageAIError } from "../errors/index.js";
 import { isLocalModel, localEmbed } from "../local/index.js";
 import type { TokenizeResult } from "../local/tokenizer.js";
 import { tokenizeTexts } from "../local/tokenizer.js";
@@ -67,6 +69,19 @@ export type VoyageAIClientOptions = GeneratedClient.Options & {
 };
 
 /**
+ * The Voyage API key follows the Python SDK (`api_key or default_api_key()`): an empty `apiKey`
+ * option counts as not given, so `VOYAGE_API_KEY` applies, and an empty key from either source
+ * means there is no key. Integrations such as LlamaIndexTS pass `apiKey: ""` when they have none.
+ */
+function withoutEmptyApiKey(options: GeneratedClient.Options): GeneratedClient.Options {
+    if (options.apiKey === "") {
+        const { apiKey: _empty, ...rest } = options;
+        return rest;
+    }
+    return options;
+}
+
+/**
  * Stands in for the Voyage API key on provider calls, so the generated bearer auth never fails
  * for a client that has only cloud credentials. The resulting `Authorization` header is dropped
  * before the request reaches the provider, which signs the request itself.
@@ -80,7 +95,8 @@ export class VoyageAIClient extends GeneratedClient {
     private readonly _warnedModels: Set<string> = new Set();
 
     constructor(options: VoyageAIClientOptions = {}) {
-        const { provider, ...clientOptions } = options;
+        const { provider, ...rest } = options;
+        const clientOptions = withoutEmptyApiKey(rest);
         const metadataHeaders = buildMetadataHeaders();
         super({
             ...withDefaultBaseUrl(clientOptions),
@@ -255,14 +271,32 @@ export class VoyageAIClient extends GeneratedClient {
         return rejectOnThrow(() => {
             const options = withModelHeader(model, requestOptions);
             if (this._provider === undefined) {
-                return call(undefined, options);
+                return this.callVoyageApi(call, options);
             }
             return HttpResponsePromise.fromPromise(
                 this.resolveTransport(this._provider, model).then((transport) =>
-                    call(transport && this.providerClient(transport), options).withRawResponse(),
+                    (transport
+                        ? call(this.providerClient(transport), options)
+                        : this.callVoyageApi(call, options)
+                    ).withRawResponse(),
                 ),
             );
         });
+    }
+
+    /**
+     * The Voyage API path. Without a key it fails before sending, with the generated client's own
+     * message, as the Python SDK does; this also covers an empty `VOYAGE_API_KEY`, which the
+     * generated auth would otherwise send as `Bearer `.
+     */
+    private callVoyageApi<T>(
+        call: (providerClient: undefined, options: GeneratedClient.RequestOptions) => HttpResponsePromise<T>,
+        options: GeneratedClient.RequestOptions,
+    ): HttpResponsePromise<T> {
+        if (!this.hasApiKey()) {
+            throw new VoyageAIError({ message: BearerAuthProvider.AUTH_CONFIG_ERROR_MESSAGE });
+        }
+        return call(undefined, options);
     }
 
     /**
@@ -299,8 +333,11 @@ export class VoyageAIClient extends GeneratedClient {
         });
     }
 
+    /** A non-empty `apiKey` option (or supplier) or `VOYAGE_API_KEY`, as the Python SDK's `if self.api_key`. */
     private hasApiKey(): boolean {
-        return this._options.apiKey != null || (typeof process !== "undefined" && process.env?.VOYAGE_API_KEY != null);
+        return (
+            Boolean(this._options.apiKey) || (typeof process !== "undefined" && Boolean(process.env?.VOYAGE_API_KEY))
+        );
     }
 
     /** Emit the fallback warning at most once per model (same wording as the Python SDK). */

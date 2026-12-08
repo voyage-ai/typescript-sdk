@@ -148,6 +148,10 @@ describe("with VOYAGE_CLOUD_PROVIDER=aws", () => {
         stubNoVoyageKey();
         const calls = stubFetch();
 
+        // The LlamaIndex integration passes apiKey: "", which counts as no key (as in the Python SDK).
+        await expect(
+            new LlamaIndexStyleEmbedding({ model: "voyage-code-3" }).getTextEmbedding("hi"),
+        ).rejects.toBeInstanceOf(ProviderResolutionError);
         await expect(new LangChainStyleEmbeddings({ model: "voyage-code-3" }).embedQuery("hi")).rejects.toBeInstanceOf(
             ProviderResolutionError,
         );
