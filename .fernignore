@@ -14,3 +14,4 @@ biome.json
 .gitattributes
 .github/workflows/draft-release.yml
 .github/release.yml
+pnpm-lock.yaml
