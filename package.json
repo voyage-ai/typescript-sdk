@@ -85,7 +85,7 @@
         "msw": "3.0.8",
         "@types/node": "^18.19.70",
         "typescript": "~7.0.0",
-        "@biomejs/biome": "2.6.9",
+        "@biomejs/biome": "2.6.10",
         "@vitest/coverage-v8": "^5.0.0",
         "node-llama-cpp": "^3.22.3"
     },
