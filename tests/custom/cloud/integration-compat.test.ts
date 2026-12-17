@@ -158,28 +158,34 @@ describe("with VOYAGE_CLOUD_PROVIDER=aws", () => {
         expect(calls).toEqual([]);
     });
 
-    test("with a Voyage API key, a model with no endpoint falls back to the API", async () => {
+    test("with a Voyage API key, a model with no endpoint still fails: nothing goes to the API", async () => {
         stubVoyageCloudProvider();
-        vi.spyOn(process, "emitWarning").mockImplementation(() => {});
+        vi.stubEnv("VOYAGE_API_KEY", "pa-env-key");
+        const warn = vi.spyOn(process, "emitWarning").mockImplementation(() => {});
         const calls = stubFetch();
 
-        await new LlamaIndexStyleEmbedding({ apiKey: "pa-key", model: "voyage-code-3" }).getTextEmbedding("hi");
+        await expect(
+            new LlamaIndexStyleEmbedding({ apiKey: "pa-key", model: "voyage-code-3" }).getTextEmbedding("hi"),
+        ).rejects.toBeInstanceOf(ProviderResolutionError);
+        await expect(new LangChainStyleEmbeddings({ model: "voyage-code-3" }).embedQuery("hi")).rejects.toBeInstanceOf(
+            ProviderResolutionError,
+        );
 
-        expect(calls).toEqual([{ url: "https://api.voyageai.com/v1/embeddings", authorization: "Bearer pa-key" }]);
+        expect(calls).toEqual([]);
+        expect(warn).not.toHaveBeenCalled();
     });
 
-    test("falling back does not re-run endpoint discovery on every request", async () => {
+    test("a model with no endpoint does not re-run endpoint discovery on every request", async () => {
         stubVoyageCloudProvider();
-        vi.spyOn(process, "emitWarning").mockImplementation(() => {});
         const calls = stubFetch();
         const before = discoveryCalls.listEndpoints;
 
         const embedding = new LlamaIndexStyleEmbedding({ apiKey: "pa-key", model: "voyage-law-2" });
         for (let i = 0; i < 3; i++) {
-            await embedding.getTextEmbedding("hi");
+            await expect(embedding.getTextEmbedding("hi")).rejects.toBeInstanceOf(ProviderResolutionError);
         }
 
-        expect(calls).toHaveLength(3);
+        expect(calls).toEqual([]);
         expect(discoveryCalls.listEndpoints - before).toBe(1);
     });
 });

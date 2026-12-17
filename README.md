@@ -99,9 +99,12 @@ const client = new SageMakerVoyageAIClient({
 await client.embed({ model: "voyage-3.5", input: "hello" });
 ```
 
-With a non-empty Voyage API key configured, a provider resolution error, including an AWS
-discovery permission error, can send the input to the hosted Voyage API. For SageMaker-only
-routing, leave the `apiKey` option and `VOYAGE_API_KEY` unset.
+With `VOYAGE_CLOUD_PROVIDER` set, a model the provider cannot serve (no endpoint, an ambiguous
+match, or an AWS discovery permission error) fails with a `ProviderResolutionError`; the input is
+never sent to the hosted Voyage API, even if a Voyage API key is configured. A provider passed in
+code (`SageMakerVoyageAIClient`, or the `provider` option) falls back to the Voyage API with a
+warning in that case when a non-empty Voyage API key is configured; for SageMaker-only routing
+there, leave the `apiKey` option and `VOYAGE_API_KEY` unset.
 
 ## Request and Response Types
 

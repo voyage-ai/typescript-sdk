@@ -95,9 +95,10 @@ export function pathFor(transport: Transport, operation: VoyageOperation): strin
  *
  * `resolve` returns `undefined` when the provider knowingly does not serve a model, which routes
  * the call to the Voyage API silently (its own auth rules apply). It throws
- * {@link ProviderResolutionError} when it *should* have served the model but could not; the client
- * turns that into a Voyage API fallback (warned once per model) if a Voyage API key is configured,
- * and re-throws otherwise.
+ * {@link ProviderResolutionError} when it *should* have served the model but could not; for a
+ * provider passed in code, the client turns that into a Voyage API fallback (warned once per model)
+ * if a Voyage API key is configured, and re-throws otherwise. For a provider chosen by
+ * `VOYAGE_CLOUD_PROVIDER` it always re-throws.
  *
  * Resolution runs once per call, outside the retry loop, and is expected to be cached by the
  * provider; the first resolution may perform network I/O (endpoint discovery).
@@ -120,7 +121,8 @@ const PROVIDER_RESOLUTION_ERROR_BRAND = Symbol.for("voyageai.ProviderResolutionE
 /**
  * Thrown by a provider's `resolve` when it should have served a model but could not — a missing
  * endpoint, an ambiguous match, or a permission failure during discovery. This is the ONLY error
- * the client downgrades to a Voyage API fallback; errors after resolution always propagate.
+ * the client downgrades to a Voyage API fallback, and only for a provider passed in code (never for
+ * one chosen by `VOYAGE_CLOUD_PROVIDER`); errors after resolution always propagate.
  */
 export class ProviderResolutionError extends VoyageAIError {
     public readonly kind: ProviderResolutionErrorKind;

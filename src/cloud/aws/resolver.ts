@@ -16,7 +16,7 @@
  *
  * Results are cached per model for `discoveryCacheTtlInSeconds`: a found endpoint, and a resolution
  * error (no endpoint, ambiguous, missing discovery permissions) alike. Without the second, every
- * request for a model that has no endpoint (served by the API fallback) would re-run
+ * request for a model that has no endpoint (failing, or served by the API fallback) would re-run
  * `ListEndpoints` and the `Describe*` chain; with the first expiring, a replaced or deleted endpoint
  * is noticed without a restart. Other errors (throttling, network) are not cached.
  */

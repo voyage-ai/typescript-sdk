@@ -15,6 +15,10 @@
  *
  * The variable is read when a client is constructed, so a misconfiguration (say, `aws` without a
  * region) fails there.
+ *
+ * A provider chosen here never falls back to the Voyage API: a model it cannot serve (no endpoint,
+ * an ambiguous match, discovery permissions missing) fails with its `ProviderResolutionError`, even
+ * when a Voyage API key is set, so the input stays in the chosen cloud.
  */
 
 import { SageMakerProvider } from "./aws/provider.js";

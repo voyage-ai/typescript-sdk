@@ -64,7 +64,8 @@ export type VoyageAIClientOptions = GeneratedClient.Options & {
      * When omitted, the `VOYAGE_CLOUD_PROVIDER` environment variable decides (`aws`: SageMaker,
      * configured from the standard AWS environment); unset, every call goes to the Voyage API. That
      * is how clients created inside integrations (LangChain, LlamaIndex, ...) reach a cloud provider
-     * unchanged.
+     * unchanged. A provider chosen by the environment never falls back to the Voyage API: a model it
+     * cannot serve fails with its `ProviderResolutionError`, even when a Voyage API key is set.
      */
     provider?: Provider;
 };
@@ -79,6 +80,8 @@ const PROVIDER_CALL_API_KEY = "voyageai-provider-call";
 export class VoyageAIClient extends GeneratedClient {
     private readonly _wrappers: ClientMetadataEntry[] = [];
     private readonly _provider: Provider | undefined;
+    /** True when `_provider` came from `VOYAGE_CLOUD_PROVIDER`: such a provider never falls back to the API. */
+    private readonly _providerFromEnvironment: boolean;
     /** Models already warned about after a provider resolution failure (at most once per model). */
     private readonly _warnedModels: Set<string> = new Set();
 
@@ -90,6 +93,7 @@ export class VoyageAIClient extends GeneratedClient {
             headers: mergeHeaders(metadataHeaders, clientOptions.headers) as GeneratedClient.Options["headers"],
         });
         this._provider = provider ?? environmentProvider();
+        this._providerFromEnvironment = provider === undefined && this._provider !== undefined;
     }
 
     /** The provider this client routes calls to, or `undefined` when every call goes to the Voyage API. */
@@ -283,9 +287,11 @@ export class VoyageAIClient extends GeneratedClient {
     }
 
     /**
-     * Ask the provider for a transport. A {@link ProviderResolutionError} falls back to the Voyage
-     * API (warned once per model) when a Voyage API key is configured, and propagates otherwise —
-     * the fallback would fail anyway, and the resolution error explains what went wrong.
+     * Ask the provider for a transport. A {@link ProviderResolutionError} from a provider passed in
+     * code falls back to the Voyage API (warned once per model) when a Voyage API key is configured,
+     * and propagates otherwise — the fallback would fail anyway, and the resolution error explains
+     * what went wrong. From a provider chosen by `VOYAGE_CLOUD_PROVIDER` it always propagates: the
+     * environment asked for that cloud, and the input must not leave it for the hosted API.
      */
     private async resolveDestination(
         provider: Provider,
@@ -295,7 +301,7 @@ export class VoyageAIClient extends GeneratedClient {
         try {
             transport = await provider.resolve(model);
         } catch (error) {
-            if (isProviderResolutionError(error)) {
+            if (isProviderResolutionError(error) && !this._providerFromEnvironment) {
                 const apiKey = await this.apiKey();
                 if (apiKey !== undefined) {
                     return { client: this.voyageApiClient(apiKey), warning: error.message };
