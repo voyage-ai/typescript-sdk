@@ -4,8 +4,10 @@ tests/integration
 .github/workflows/ci.yml
 vitest.config.mts
 LICENSE
+README.md
 src/local/
 src/extended/
+src/cloud/
 .gitignore
 renovate.json
 biome.json
